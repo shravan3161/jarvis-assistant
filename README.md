@@ -2,6 +2,35 @@
 
 Jarvis is an assistant for this PC. You talk or type to it, and it answers out loud and on screen. It can look things up on the web, open apps and files, find and tidy files, make Word, Excel, PowerPoint and PDF files with charts and pictures, set reminders, do a job by itself at a set time, remember what you tell it, run scripts, and build new skills when something is missing. It thinks with Claude, the AI made by Anthropic.
 
+![Jarvis Calm Desktop UI](docs/images/calm-ui.png)
+
+## Table of Contents
+
+- [Recent Highlights](#recent-highlights)
+- [Start](#start)
+- [What to say](#what-to-say)
+- [The window](#the-window)
+- [A better voice with ElevenLabs](#a-better-voice-with-elevenlabs)
+- [Hindi and Hinglish](#hindi-and-hinglish)
+- [When Jarvis asks first](#when-jarvis-asks-first)
+- [Other apps, web pages, WhatsApp and videos](#other-apps-web-pages-whatsapp-and-videos)
+- [Websites](#websites)
+- [What leaves this PC](#what-leaves-this-pc)
+- [Settings](#settings)
+- [If something doesn't work](#if-something-doesnt-work)
+- [Jarvis on other devices](#jarvis-on-other-devices)
+- [Credits and licences](#credits-and-licences)
+
+## Recent Highlights
+
+- **Calm desktop window.** Three quiet zones on obsidian black. Processor and memory turn amber, then red, when they run high. The apps in the bottom dock have readable names, such as `VS Code`, Activity is a single line that unfolds, and "Theme" changes the colour.
+- **One `Settings` drawer.** Connections (Claude, ElevenLabs, WhatsApp), voice, language, model and general settings in one place. It shows whether a key is connected, never the key itself.
+- **Auto Split-Screen.** Apps, browser pages and drafts that Jarvis opens appear side by side with it, without Alt+Tab (`jarvis/pc/beside.py`, `jarvis/ui/split.py`).
+- **Quicker in apps.** Songs in Spotify have a shortcut of their own (`jarvis/tools/spotify.py`), and Jarvis brings apps to the front faster and checks that they are there.
+- **`Auto` model.** A small, cheap Claude answers greetings and short questions, which saves time and money. The model you chose does the rest.
+- **Speed and cost log.** Each request's time and estimated cost go to `data/logs/perf.jsonl`, and `scripts/perf_report.py` sums them up. `.env.example` shows which keys Jarvis can use. Both are explained under [Settings](#settings).
+- **Calmer checks on GitHub.** The full `Jarvis checkup` runs once a week instead of sending emails about every push. The fast `Does Jarvis start?` runs when the code changes.
+
 ## Start
 
 1. If Jarvis came with a setup file, start it with its icon on the desktop or in the start menu. If you have downloaded this folder from GitHub, install Python 3.13 from https://www.python.org/downloads/ first and double-click **Set up Jarvis**, once: it loads the packages and the speech models. Then double-click **Start Jarvis** (Windows may show it as `Start Jarvis.bat`). The very first start takes about half a minute, later ones about ten seconds. For an icon on the desktop, right-click the file and choose Show more options, Send to, Desktop (create shortcut). Don't move the file itself, it only works in its folder.
@@ -128,6 +157,10 @@ Most of them are in the window, under "Settings". You can also close Jarvis, ope
 | `voice_speaker` | The built-in voice, a number from 0 to 108. 95 is the usual one, 23 is deeper. |
 | `voice_model` | The ElevenLabs model that speaks. Leave this as it is. |
 | `language` | What Jarvis listens for: `auto` is any language, `both` is Hindi and English, `en` only English. Or the code of one language, such as `pa` or `ko`. The list in the voice panel sets it too. |
+
+**Keys in a file.** You can also enter the keys without the window: copy `.env.example` to `.env` in the same folder and fill in `ANTHROPIC_API_KEY` (needed) and `ELEVENLABS_API_KEY` (optional). Never write a real key into `.env.example`, because that file is shared and `.env` is not.
+
+**Speed and cost.** To see the average time and cost, the slowest tools and the most expensive requests, open a command window in the Jarvis folder and run `.venv\Scripts\python.exe scripts\perf_report.py`. It reads `data\logs\perf.jsonl`, which stays on this PC and holds only times, costs and the names of models and tools, never what you or Jarvis said.
 
 ## If something doesn't work
 
