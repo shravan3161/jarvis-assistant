@@ -47,6 +47,8 @@ _kernel.AssignProcessToJobObject.argtypes = [wintypes.HANDLE, wintypes.HANDLE]
 _kernel.SetPriorityClass.argtypes = [wintypes.HANDLE, wintypes.DWORD]
 _kernel.SetInformationJobObject.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD]
 _kernel.QueryInformationJobObject.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD, ctypes.c_void_p]
+_kernel.TerminateJobObject.argtypes = [wintypes.HANDLE, wintypes.UINT]
+_kernel.CloseHandle.argtypes = [wintypes.HANDLE]
 _job: int | None = None
 
 
@@ -65,6 +67,27 @@ def hold() -> None:
     _let_others_go_first(job, True)
     _checked(_kernel.AssignProcessToJobObject(job, _kernel.GetCurrentProcess()))
     _job = job
+
+
+class Family:
+    """A program with everything that it starts. Windows ends all of them with end(), and by itself when this process is gone, however that happened."""
+
+    def __init__(self, process: int) -> None:
+        """process: its handle, as Popen has it."""
+        self._job: int | None = _checked(_kernel.CreateJobObjectW(None, None))
+        rules = _Limits(flags=KILL_ON_CLOSE)
+        try:
+            _checked(_kernel.SetInformationJobObject(self._job, EXTENDED_LIMITS, ctypes.byref(rules), ctypes.sizeof(rules)))
+            _checked(_kernel.AssignProcessToJobObject(self._job, process))
+        except OSError:
+            self.end()
+            raise
+
+    def end(self) -> None:
+        if self._job:
+            _kernel.TerminateJobObject(self._job, 1)
+            _kernel.CloseHandle(self._job)
+            self._job = None
 
 
 def _let_others_go_first(job: int, on: bool) -> None:

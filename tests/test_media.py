@@ -14,7 +14,8 @@ from bench import Bench, real_bench
 from helpers import wait_until
 from jarvis.cancel import Cancelled, CancelToken
 from jarvis.errors import ToolFailed
-from jarvis.lines import VIDEO_FAILED, VIDEO_READY, Line
+from jarvis.ending import Ending
+from jarvis.lines import VIDEO_FAILED, VIDEO_READY, VIDEO_STOPPED
 from jarvis.media.captions import Caption, subtitles
 from jarvis.media.ffmpeg import Ffmpeg, Media, find, read_about
 from jarvis.media.studio import Studio
@@ -258,7 +259,7 @@ def test_pictures(clips: Bench) -> None:
 
 def test_a_long_one_goes_on_by_itself(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("jarvis.media.studio.PATIENCE", 0.05)
-    told: list[Line] = []
+    told: list[Ending] = []
     studio, go_on = Studio(told.append), threading.Event()
 
     def slow(token: CancelToken) -> str:
@@ -270,12 +271,12 @@ def test_a_long_one_goes_on_by_itself(monkeypatch: pytest.MonkeyPatch) -> None:
     owners.cancel()     # the owner has gone on to something else
     go_on.set()
     wait_until(lambda: told, 5)
-    assert told == [VIDEO_READY] and not studio.stop()
+    assert [(end.how, end.line) for end in told] == [("done", VIDEO_READY)] and not studio.stop()
 
 
 def test_one_that_goes_wrong_or_is_stopped_beside_the_conversation(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("jarvis.media.studio.PATIENCE", 0.05)
-    told: list[Line] = []
+    told: list[Ending] = []
     studio, stopped = Studio(told.append), threading.Event()
 
     def broken(token: CancelToken) -> str:
@@ -290,10 +291,14 @@ def test_one_that_goes_wrong_or_is_stopped_beside_the_conversation(monkeypatch: 
 
     assert studio.make(broken, CancelToken()) is None
     wait_until(lambda: told, 5)
-    assert told == [VIDEO_FAILED]
+    assert [(end.how, end.line, end.why) for end in told] == [("failed", VIDEO_FAILED, "The disk is full.")]
     assert studio.make(endless, CancelToken()) is None and studio.stop() and stopped.wait(5)
     time.sleep(0.2)
-    assert told == [VIDEO_FAILED], "the owner knows that they have stopped it"
+    assert len(told) == 1, "the reply says that it is stopped"
+    stopped.clear()
+    assert studio.make(endless, CancelToken()) is None and studio.stop(tells=True) and stopped.wait(5)
+    wait_until(lambda: len(told) == 2, 5)
+    assert (told[1].how, told[1].line) == ("stopped", VIDEO_STOPPED)
 
 
 def test_a_stop_ends_one_that_is_waited_for() -> None:

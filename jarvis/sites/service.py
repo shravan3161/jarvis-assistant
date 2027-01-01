@@ -5,15 +5,17 @@ from __future__ import annotations
 
 import queue
 import threading
+import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 from jarvis import log
 from jarvis.cancel import Cancelled, CancelToken
+from jarvis.ending import Ending
 from jarvis.errors import ToolFailed
 from jarvis.lines import Line
 from jarvis.sites import prompts
@@ -66,7 +68,7 @@ class Links:
     connect: Callable[[], Mind]
     mode: Callable[[], Mode]
     meter: Meter
-    announce: Callable[[Line], None]
+    announce: Callable[[Ending], None]
     emit: Callable[[Event], None]
     language: Callable[[], str]
     is_trial: bool = False
@@ -109,6 +111,8 @@ class Sites:
         self._left: set[Path] = set()
         self._count = 0
         self._now = ""
+        # When the task under way began, and None once the owner has been told how it ended.
+        self._began: float | None = None
         self.last_times: dict[str, float] = {}
 
     # ---- what the tools call ----
@@ -206,6 +210,7 @@ class Sites:
             self._is_counted = False
 
     def _do(self, task: _Task, token: CancelToken) -> None:
+        self._began = time.monotonic()
         links = self._links
         failed = NOT_CHANGED if task.root else NOT_BUILT
         stage = self._preview.stage(task.root.name, task.root) if task.root else self._preview.stage(task.stage)
@@ -230,17 +235,24 @@ class Sites:
             why = str(problem) if isinstance(problem, ToolFailed) else FAULT.en
             log.event("site", end="failed", kind=type(problem).__name__)
             stage.tell("phase", phase="failed", text=why)
-            links.announce(failed.filled(why=Line(why, "" if isinstance(problem, ToolFailed) else FAULT.hi)))
+            self._tell("failed", failed.filled(why=Line(why, "" if isinstance(problem, ToolFailed) else FAULT.hi)))
         except Exception:
             log.error("site")
             stage.tell("phase", phase="failed", text=FAULT.en)
-            links.announce(failed.filled(why=FAULT))
+            self._tell("failed", failed.filled(why=FAULT))
         finally:
             with self._lock:
                 self._polish = None
             web.close()
             if mind:
                 mind.close()
+
+    def _tell(self, how: Literal["done", "failed"], line: Line, root: Path | None = None) -> None:
+        """Once for each task: what goes wrong while a site is still being looked over doesn't undo that it is ready."""
+        began, self._began = self._began, None
+        if began is not None:
+            made = (root,) if root else ()
+            self._links.announce(Ending(how, time.monotonic() - began, "website", line, made=made))
 
     def _build(self, task: _Task, tools: Tools, polish: Polish) -> None:
         links = self._links
@@ -252,7 +264,8 @@ class Sites:
         build = Build(order, task.stage, tools, polish.warm_up)
         self.last_times = build.times
         draft = build.run()
-        assert build.root
+        root = build.root
+        assert root
         name = draft.plan.name
         stage = self._preview.stage(build.root.name)
         self._now = f"{name} is written and is being looked over."
@@ -262,7 +275,7 @@ class Sites:
         def on_judged() -> None:
             build.note("ready")
             stage.tell("phase", phase="ready", text=f"{name} is ready")
-            self._announce_ready(name, draft.plan.ready, task, was_seen=order.original is not None)
+            self._announce_ready(name, root, draft.plan.ready, task, was_seen=order.original is not None)
 
         site = Finished(draft, build.root, build.common, build.names_to_avoid, order.original, order.is_theirs)
         polish.look_over(site, on_judged)
@@ -282,16 +295,14 @@ class Sites:
                 task.like, browser, task.is_theirs, lambda text: stage.tell("phase", phase="planning", text=text)
             )
 
-    def _announce_ready(self, name: str, what: dict[str, str], task: _Task, was_seen: bool) -> None:
-        links = self._links
+    def _announce_ready(self, name: str, root: Path, what: dict[str, str], task: _Task, was_seen: bool) -> None:
         line = READY.filled(name=name, what=Line(what.get("en", ""), what.get("hi", "")))
         if task.like and not task.is_theirs:
             own = LOOKS_LIKE if was_seen else ITS_OWN
             for more in (own, NOT_SEEN) if is_address(task.like) and not was_seen else (own,):
                 also = more.filled(like=name_of(task.like))
                 line = Line(f"{line.en} {also.en}", f"{line.hi} {also.hi}")
-        links.emit({"type": "hint", "text": f"Your website {name} is ready."})
-        links.announce(line)
+        self._tell("done", line, root)
 
     def _change(self, task: _Task, tools: Tools, polish: Polish) -> None:
         assert task.root
@@ -306,7 +317,7 @@ class Sites:
         change.run()
         said = change.say
         stage.tell("phase", phase="ready", text=said or "Changed")
-        links.announce(Line(said, said) if said else CHANGED)
+        self._tell("done", Line(said, said) if said else CHANGED, task.root)
         self._let_others_begin(tools.token)
         site = Finished(change.draft, change.root, change.common, tuple(change.notes.others))
         polish.look_after(site, change.is_large)

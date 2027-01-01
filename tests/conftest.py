@@ -77,6 +77,19 @@ def no_process_is_left() -> Iterator[None]:
     assert not alive, f"left running: {alive}"
 
 
+@pytest.fixture(autouse=True)
+def no_page_is_left() -> Iterator[None]:
+    """A test that fails doesn't come to the line that closes its page. Those of a whole module were there before, and stay."""
+    from devtools import HeadlessEdge
+    before = {id(tab) for browser in HeadlessEdge.running for tab in browser.tabs}
+    yield
+    for browser in list(HeadlessEdge.running):
+        for tab in browser.tabs:
+            if id(tab) not in before:
+                tab.close()
+        browser.tabs = [tab for tab in browser.tabs if not tab.is_closed]
+
+
 @pytest.fixture(autouse=True, scope="session")
 def nothing_starts_with_the_owners_windows() -> Iterator[None]:
     """Only the tool of check C23 may do that, and only when the owner has said yes to it."""

@@ -29,7 +29,7 @@ GROUPS = {          # in this order, because the pack that the second one makes 
     "engine": ["test_engine.py", "test_echo.py", "test_devices.py", "test_memory.py", "test_shared.py", "test_speaker.py", "test_misses.py"],
     "small": ["test_urls.py", "test_approvals.py", "test_text.py", "test_cost.py", "test_sources.py", "test_problems.py", "test_history.py", "test_talks.py", "test_attachments.py", "test_herald.py", "test_skill_checks.py",
               "test_language.py", "test_limits.py", "test_elevenlabs.py", "test_hindi_words.py", "test_what_to_stop.py",
-              "test_password_behind_hai.py", "test_a_new_key_keeps_the_voice.py", "test_commands.py", "test_ready.py", "test_route.py", "test_ahead.py", "test_orders.py"],
+              "test_password_behind_hai.py", "test_a_new_key_keeps_the_voice.py", "test_commands.py", "test_ready.py", "test_route.py", "test_ahead.py", "test_orders.py", "test_ending.py"],
     "talk": ["test_conversation.py", "test_seam.py"],
     "service": ["test_speaking.py", "test_hearing.py", "test_voice_panel.py", "test_hindi_talk.py", "test_talk.py"],
     "window": ["test_window.py", "test_with_windows.py"],

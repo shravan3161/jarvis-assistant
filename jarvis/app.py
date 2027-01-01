@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import contextlib
 import functools
+import itertools
 import re
 import shutil
 import threading
@@ -110,6 +111,7 @@ if TYPE_CHECKING:
     from jarvis.brain.mind import Mind
     from jarvis.brain.problems import Problem
     from jarvis.browser.browser import Window
+    from jarvis.ending import Ending
     from jarvis.events import Event
     from jarvis.packed import Pack
     from jarvis.paths import Environment
@@ -281,7 +283,8 @@ class App:
         self._said: deque[str] = deque(maxlen=REQUESTS_KEPT)
         # Jarvis's own browser. Without a window there is none.
         self._browser: Browser | None = None
-        self._studio = Studio(lambda line: say_line(line, language_now(self._language), self._voice.announce))
+        self._endings = itertools.count(1)
+        self._studio = Studio(self._tell_ending)
 
         self._speaker: Speaker | Silent
         self._voice: Voice | Silent
@@ -567,7 +570,7 @@ class App:
             connect=lambda: self._open_client(self._key or "", self._env.base_url),
             mode=lambda: Mode(self._brain.main_model, self._brain.plain),
             meter=self._meter,
-            announce=lambda line: say_line(line, language_now(self._language), self._voice.announce),
+            announce=self._tell_ending,
             emit=self.bus.emit,
             language=lambda: language_now(self._language),
             is_trial=self._env.is_trial,
@@ -673,7 +676,7 @@ class App:
             self._key_panel.open()
         elif is_stop(text, language_now(self._language)):
             if not (self._brain.busy or self._speaker.speaking):
-                self._studio.stop()
+                self._studio.stop(tells=True)
             # In this order, because what was waiting comes back into the box that is emptied here.
             self._accept(spoken)
             self.stop_everything()
@@ -1165,7 +1168,7 @@ class App:
         def on_end(ended: str, got_nowhere: bool) -> None:
             self._runs_a_plan = False
             if self._plans.ended(plan, ended, got_nowhere) and not is_there and ended != "stopped":
-                self._tell_of_plan(PLAN_FAILED if ended == "problem" else PLAN_DONE, plan)
+                self._tell_of_plan(PLAN_DONE if ended == "normal" else PLAN_FAILED, plan)
 
         note = about_the_job(plan, self._now(), is_late, is_there)
         with self._deciding:
@@ -1206,6 +1209,15 @@ class App:
         self._brain.tell(line.said_in(language))
         if aloud:
             say_line(line, language, self._voice.announce)
+
+    def _tell_ending(self, ending: Ending) -> None:
+        """Something that went on beside the conversation is over. It is shown as well, for when the voice is off."""
+        language = language_now(self._language)
+        self._notice(f"ending-{next(self._endings)}", ending.shown.said_in(language))
+        # Without the names and reasons in it, because those may come from a web page or a file.
+        self._brain.tell(f"The {ending.task}: {ending.head.en}")
+        if ending.line:
+            say_line(ending.line, language, self._voice.announce)
 
     def _last_seconds_begin(self, line: Line) -> None:
         """Of something that was planned. The reply that said so was long ago."""

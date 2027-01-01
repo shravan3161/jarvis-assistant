@@ -221,6 +221,7 @@ def _edit_picture(s: Services, file: str, changes: Changes, make: str) -> str:
             log.event("problem", where="picture", text=str(failed)[-600:])
             raise ToolFailed(failed.told()) from failed
         made = _put_beside(s, source, folder / f"result{ending}", ending, s.paths.pictures)
+    s.made.append(made)
     about = f"{width} x {height}, {size_text(made.stat().st_size)}"
     return MADE.format(path=made, about=about, opened=" and opened it" if show(s, made) else "")
 
@@ -258,8 +259,11 @@ def _edit_video(
     if parts == [Part(first, 0.0, first.seconds)] and not backwards and wishes == Wishes():
         raise ToolFailed(NOTHING_TO_DO)
     s.has_acted.set()
-    made = s.studio.make(lambda token: _made(replace(s, token=token), parts, backwards, wishes), s.token)
-    return made or GOES_ON
+    made = s.studio.make(lambda token: _made(replace(s, token=token), parts, backwards, wishes), s.token, s.made)
+    if made is None:
+        s.goes_on.set()
+        return GOES_ON
+    return made
 
 
 def _made(s: Services, parts: list[Part], backwards: bool, wishes: Wishes) -> str:
@@ -279,6 +283,7 @@ def _made(s: Services, parts: list[Part], backwards: bool, wishes: Wishes) -> st
             raise ToolFailed(failed.told()) from failed
         s.token.check()
         made = _put_beside(s, original, result, ENDINGS[wishes.make], s.paths.videos)
+    s.made.append(made)
     size = f"{recipe.width} x {recipe.height}" if recipe.width else ""
     length = clock(recipe.seconds) if wishes.make != "picture" else ""
     about = ", ".join(filter(None, (length, size, size_text(made.stat().st_size))))

@@ -16,7 +16,7 @@ from typing import Any
 
 import psutil
 
-from limits import PATIENCE
+from limits import PATIENCE, Family
 
 EDGE = Path(r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe")
 
@@ -230,7 +230,12 @@ def pages_at(port: int, seconds: float = 20, still_there: Callable[[], bool] = l
 class Tab(Page):
     """A page in a browser of our own. It has a process of about 30 MB, which ends with it."""
 
+    is_closed = False
+
     def close(self) -> None:
+        if self.is_closed:
+            return
+        self.is_closed = True
         try:
             self.call("Page.close", 5)
         except (AssertionError, OSError):          # it is gone already
@@ -249,6 +254,8 @@ def _first_word(path: Path) -> str:
 class HeadlessEdge:
     """An Edge without a window. It has its own profile, so it has nothing to do with the owner's."""
 
+    running: list[HeadlessEdge] = []
+
     def __init__(self, profile: Path, *more: str) -> None:
         # What a page makes it download must not end up in the owner's folder for that.
         settings = profile / "Default" / "Preferences"
@@ -259,29 +266,40 @@ class HeadlessEdge:
                                           # with as little memory as it can do
                                           "--disable-component-update", "--disable-default-apps", "--in-process-gpu", "--renderer-process-limit=1", "--disable-site-isolation-trials",
                                           "--disable-features=Translate,msEdgeSidebarV2,OptimizationHints", "--mute-audio", "--force-device-scale-factor=1", *more, "about:blank"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        places = profile / "DevToolsActivePort"
-        until = time.monotonic() + 30 * PATIENCE
-        while not (port := _first_word(places)):
-            if time.monotonic() > until or self._process.poll() is not None:
-                self.close()
-                raise AssertionError("Edge didn't start")
-            time.sleep(0.05)
-        self.port = int(port)
+        self._family: Family | None = None
+        self.tabs: list[Tab] = []
+        try:
+            self._family = Family(int(self._process._handle))          # type: ignore[attr-defined]
+            places = profile / "DevToolsActivePort"
+            until = time.monotonic() + 30 * PATIENCE
+            while not (port := _first_word(places)):
+                assert time.monotonic() < until and self._process.poll() is None, "Edge didn't start"
+                time.sleep(0.05)
+            self.port = int(port)
+        except BaseException:          # also Ctrl+C
+            self.close()
+            raise
+        HeadlessEdge.running.append(self)
 
     def open(self, width: int = 1106, height: int = 700) -> Tab:
         request = urllib.request.Request(f"http://127.0.0.1:{self.port}/json/new?about:blank", method="PUT")
         with urllib.request.urlopen(request, timeout=40 * PATIENCE) as answer:
             page = Tab(json.load(answer)["webSocketDebuggerUrl"])
+        self.tabs.append(page)
         page.call("Emulation.setDeviceMetricsOverride", width=width, height=height, deviceScaleFactor=1, mobile=False)
         page.call("Emulation.setFocusEmulationEnabled", enabled=True)
         return page
 
     def close(self) -> None:
+        if self in HeadlessEdge.running:
+            HeadlessEdge.running.remove(self)
         family = []
         try:
             family = [*psutil.Process(self._process.pid).children(recursive=True), psutil.Process(self._process.pid)]
         except psutil.Error:
             pass
+        if self._family:          # also those whose parent has ended before them, which psutil can't find
+            self._family.end()
         for process in family:
             try:
                 process.kill()

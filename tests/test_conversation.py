@@ -133,7 +133,9 @@ def test_b01_and_e15_scenario(jarvis: Callable[..., Jarvis], name: str) -> None:
         expected = SPEC_PROBLEMS[wanted.problem]
         assert (text, link, label) == (expected.text, expected.link, expected.link_label)
     else:
-        assert turn.problems == [] and turn.closed == [""]
+        assert turn.problems == [] and len(turn.closed) == 1
+        # Nothing of what was to be done has worked, and the line below the reply says so.
+        assert turn.closed[0].startswith("Not done.") if name == "bad_args" else turn.closed == [""]
         assert turn.of("reply_drop") == []
     check_speech(j, wanted, turn)
 

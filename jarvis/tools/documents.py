@@ -96,6 +96,7 @@ def save(s: Services, new: NewFile, data: bytes) -> str:
         done = f"Created {path}."
     if is_own:
         s.own_files.note(path, data)
+    s.made.append(path)
     return done
 
 

@@ -66,6 +66,7 @@ GLADLY = (
 DONE = _known("done", "Done.", "हो गया।")
 VIDEO_READY = Line("Your video is ready.", "आपका वीडियो तैयार है।")
 VIDEO_FAILED = Line("The video couldn't be made.", "वीडियो नहीं बन पाया।")
+VIDEO_STOPPED = Line("No new video was made.", "नया वीडियो नहीं बना।")
 STEP_LIMIT = _known(
     "step_limit",
     "I've taken {n} steps on this and it isn't finished. Shall I carry on?",

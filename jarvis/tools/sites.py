@@ -42,6 +42,7 @@ def tools(s: Services) -> list[Any]:
             raise ToolFailed("The owner hasn't said that this site is theirs. Leave is_theirs out, or ask if it is.")
         s.require(ALLOWED, _no_card)
         s.has_acted.set()
+        s.goes_on.set()
         if sites.make(s.viewer, wish, like.strip(), is_theirs):
             return (
                 "It is being built, and a window that has just opened shows it growing. You say by yourself when it is "
@@ -73,6 +74,7 @@ def tools(s: Services) -> list[Any]:
         if not change.strip():
             raise ToolFailed("What should be different? Say it in change.")
         s.has_acted.set()
+        s.goes_on.set()
         if sites.change(s.viewer, site, change):
             return (
                 f"{site.title} is being changed, and the owner sees it. You say by yourself when it is done. Now only "

@@ -26,6 +26,7 @@ from jarvis.brain.route import LARGEST_TALK, is_small
 from jarvis.brain.sources import collect_sources
 from jarvis.brain.turn import Steps, Turn
 from jarvis.cancel import Cancelled, CancelToken
+from jarvis.ending import STILL_GOING, Ending
 from jarvis.language import chosen_language, language_now, language_of
 from jarvis.lines import DONE, STEP_LIMIT, Line
 from jarvis.perf import NO_MODEL, ToolTimes, write_turn
@@ -41,6 +42,7 @@ if TYPE_CHECKING:
     from jarvis.brain.mind import Item, Mind, Reply, Request
     from jarvis.brain.problems import Problem
     from jarvis.commands import AtOnce, Command
+    from jarvis.ending import How
     from jarvis.events import Event
     from jarvis.language import LastLanguage
     from jarvis.modelchoice import ModelChoice
@@ -52,6 +54,8 @@ Ended = Literal["normal", "step_limit", "stopped", "problem"]
 
 MOST_CALLS = 40
 MOST_PAUSES = 5
+# What took this long gets a line below the reply with its time. What is quicker the reply itself confirms.
+LONG_WORK = 10.0
 # So many new drawings of one reply are made side by side. Each takes minutes, and nearly all of that is waiting.
 MOST_DRAWINGS = 4
 MOST_REFUSALS = 3
@@ -172,6 +176,9 @@ class _Request:
     pauses: int = 0
     replies: list[Reply] = field(default_factory=list)
     actions: list[Action] = field(default_factory=list)
+    # How the calls ended that were there to do something, and not only to look
+    work: list[Outcome] = field(default_factory=list)
+    began: float = field(default_factory=time.monotonic)
     times: ToolTimes = field(default_factory=ToolTimes)
     # The part of a reply that has arrived so far, as blocks.
     received: list[dict[str, Any]] = field(default_factory=list)
@@ -367,6 +374,7 @@ class Brain:
         try:
             self._speech.is_silent = bool(request.planned and not request.planned.is_heard)
             self._turn.start_request()
+            request.began = started
             ended = self._answer(request)
         finally:
             self._speech.is_silent = False
@@ -687,7 +695,8 @@ class Brain:
             return self._close(request, CUT_OFF, problem("ended_early"))
         talk.refusals = 0
         self._steps.end_all("stopped")
-        self._turn.close()
+        # Whoever asks something isn't done yet.
+        self._turn.close("" if self.has_asked else _how_it_ended(request))
         sources = [
             {"title": source.title, "url": source.url, "host": host_of(source.url)}
             for source in collect_sources(request.replies)
@@ -718,6 +727,8 @@ class Brain:
                     request.times.end(call["id"], outcome.status == "done")
                     self._steps.end(call["id"], STEP_STATUS.get(outcome.status, outcome.status))
                     results[call["id"]] = _result(call, _content_of(outcome))
+                    if outcome.is_task:
+                        request.work.append(outcome)
                     if outcome.status == "done":
                         request.actions.append(Action(call["id"], outcome.summary, "done"))
                     elif outcome.has_acted or (outcome.status == "stopped" and not outcome.nothing_done):
@@ -839,6 +850,21 @@ def _files_of_drawing(call: dict[str, Any]) -> tuple[str, set[str]]:
     paths = [args.get("path"), args.get("like"), *(pictures if isinstance(pictures, list) else ())]
     own, *needs = [PureWindowsPath(str(path or "")).name.rstrip(" .").casefold() for path in paths]
     return own, set(needs) - {""}
+
+
+def _how_it_ended(request: _Request) -> str:
+    """The line below a reply, or "" when the reply says enough: nothing was to be done, or it was done in a moment."""
+    # What the owner has turned down themselves isn't a failure.
+    failed = any(outcome.status in ("failed", "blocked") for outcome in request.work)
+    done = any(outcome.status == "done" for outcome in request.work)
+    if any(outcome.goes_on and outcome.status == "done" for outcome in request.work):
+        return STILL_GOING
+    made = [path for outcome in request.work for path in outcome.made]
+    seconds = time.monotonic() - request.began
+    if not (made or (failed and not done) or (done and seconds >= LONG_WORK)):
+        return ""
+    how: How = "done" if not failed else "partly" if done else "failed"
+    return Ending(how, seconds, made=made).shown.en
 
 
 def _closing_text(texts: tuple[str, str], request: _Request) -> str:

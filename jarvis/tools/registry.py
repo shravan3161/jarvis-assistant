@@ -111,7 +111,8 @@ class Outcome:
     """How a call ended.
 
     nothing_done: it was stopped at its card, before it had done anything. has_acted: it has changed something, or may
-    have, however it ended.
+    have, however it ended. is_task: it was there to do something, and not only to look. goes_on: what it began goes on
+    beside the conversation, and has an ending of its own. made: the files that came out of it.
     """
 
     status: Status
@@ -119,6 +120,9 @@ class Outcome:
     summary: str
     nothing_done: bool = False
     has_acted: bool = False
+    is_task: bool = False
+    goes_on: bool = False
+    made: tuple[Path, ...] = ()
 
 
 def _nothing_said() -> list[str]:
@@ -179,6 +183,9 @@ class Services:
     outbox: Outbox = field(default_factory=Outbox)
     # Set before something begins that may break off half-way. Each call has its own.
     has_acted: threading.Event = field(default_factory=threading.Event)
+    # Set when the work goes on beside the conversation, and the files that were made. Each call has its own, too.
+    goes_on: threading.Event = field(default_factory=threading.Event)
+    made: list[Path] = field(default_factory=list)
 
     def __post_init__(self) -> None:
         if self.viewer is None:
@@ -231,8 +238,10 @@ class ToolBox:
         name, args = tool_use["name"], tool_use["input"]
         _, detail = self.label(name, args)
         started = time.monotonic()
-        has_acted = threading.Event()
-        status, result = self._call(name, args, token, has_acted)
+        own = replace(
+            self._services, token=token, has_acted=threading.Event(), goes_on=threading.Event(), made=[]
+        )
+        status, result = self._call(name, args, own)
         known_name = name if name in self._homes else "unknown"
         log.event("tool", tool=known_name, status=status, seconds=time.monotonic() - started)
         return Outcome(
@@ -240,17 +249,20 @@ class ToolBox:
             content=_as_content(result, is_cut=name != LIMITS_ITSELF),
             summary=f"{name} ({detail})" if detail else name,
             nothing_done=(status, result) == TURNED_DOWN["stopped"],
-            has_acted=has_acted.is_set(),
+            has_acted=own.has_acted.is_set(),
+            is_task=isinstance(args, dict) and not _only_looks(name, args),
+            goes_on=own.goes_on.is_set(),
+            made=tuple(own.made),
         )
 
-    def _call(self, name: str, args: Any, token: CancelToken, has_acted: threading.Event) -> tuple[Status, Any]:
+    def _call(self, name: str, args: Any, own: Services) -> tuple[Status, Any]:
+        """own: each call has its own services. A call that was stopped but still runs keeps its own token that way, and
+        can't go on under the one of a later request."""
         if name not in self._homes:
             return "failed", f"There is no tool called {name}."
         if not isinstance(args, dict):
             return "failed", f"Invalid arguments for function {name}: they have to be an object."
-        # Each call has its own services. A call that was stopped but still runs keeps its own token that way, and
-        # can't go on under the one of a later request.
-        own = replace(self._services, token=token, has_acted=has_acted)
+        token = own.token
         tool = next(tool for tool in self._homes[name].tools(own) if tool.name == name)
         last_words: queue.SimpleQueue[tuple[Status, str]] = queue.SimpleQueue()
 
@@ -287,7 +299,7 @@ class ToolBox:
             log.error(f"tool-{name}")
             if _only_looks(name, args):
                 return "failed", FAULT
-            has_acted.set()
+            own.has_acted.set()
             return "failed", f"{FAULT} {PARTLY_DONE}"
         finally:
             unregister()

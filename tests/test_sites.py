@@ -19,6 +19,7 @@ from helpers import make_paths
 from jarvis.brain.cost import Meter
 from jarvis.brain.mind import STAYS, BlockStart, CallFailed, Item, Reply, Request, TextDelta
 from jarvis.cancel import Cancelled, CancelToken
+from jarvis.ending import Ending
 from jarvis.lines import Line
 from jarvis.sites import assemble, guard, prompts, things
 from jarvis.sites.assemble import Credit
@@ -667,6 +668,7 @@ class Around:
     def __init__(self, base: Path, mind: Writer) -> None:
         self.shown: list[tuple[str, str]] = []
         self.said: list[Line] = []
+        self.endings: list[Ending] = []
         self.events: list[dict[str, Any]] = []
         self.mind = mind
         self.heard = threading.Condition()
@@ -677,9 +679,11 @@ class Around:
     def show(self, address: str, title: str = "") -> None:
         self.shown.append((address, title))
 
-    def _announce(self, line: Line) -> None:
+    def _announce(self, ending: Ending) -> None:
         with self.heard:
-            self.said.append(line)
+            assert ending.line
+            self.endings.append(ending)
+            self.said.append(ending.line)
             self.heard.notify_all()
 
     def wait_for(self, count: int) -> Line:
@@ -720,7 +724,7 @@ def test_changes_are_there_in_a_moment_and_can_be_taken_back(around: Around) -> 
     around.sites.make(around, "a shop for lamps")
     assert around.wait_for(1).en == "Lampwala is ready. You can filter lamps and put them in the cart."
     site = around.sites.shelf.find("")
-    assert site
+    assert site and around.endings[0].how == "done" and around.endings[0].made == (site.root,)
     style = site.root / "css" / "style.css"
     around.sites.change(around, site, "The header is to be red")
     assert around.wait_for(2).en == "The header is red now." and "background: #c00; color: #fff;" in style.read_text(encoding="utf-8")
