@@ -891,16 +891,27 @@ function showCardTime() {
 // What stands below the columns
 
 const MIC = {loading: "Loading", on: "Mic on", off: "Mic off", unavailable: "No mic"};
+const MIC_TITLE = {
+  loading: "The microphone is getting ready",
+  on: "Mic on. Click to switch it off (Ctrl+M).",
+  off: "Mic off. Click to switch it on (Ctrl+M).",
+  unavailable: "No mic. Click to try again (Ctrl+M).",
+};
 let countdown = null;
 let lineTimer = 0;
 let sent = "";
 let sentAt = 0;
 let wasWriting = false;
 
-function showSwitch(id, state, text) {
-  get(id).dataset.is = state;
-  get(id).querySelector("span").textContent = text;
-  get(id).disabled = state === "loading";
+function showSwitch(id, state, text, title, drawing) {
+  // Only the drawing is seen. The words are for the tooltip and for a screen reader.
+  const button = get(id);
+  button.dataset.is = state;
+  button.querySelector("span").textContent = text;
+  button.querySelector("use").setAttribute("href", drawing);
+  button.setAttribute("aria-label", text);
+  button.title = title;
+  button.disabled = state === "loading";
 }
 
 function showCountdown() {
@@ -1314,13 +1325,14 @@ const actions = {
   card: openCard,
   card_close: closeCard,
   mic: ({state}) => {
-    showSwitch("mic", state, MIC[state]);
+    showSwitch("mic", state, MIC[state], MIC_TITLE[state], ["off", "unavailable"].includes(state) ? "#i-mic-off" : "#i-mic");
     body.dataset.ear = state;
     showEar(state);
     sayBriefly();
   },
   voice: ({on}) => {
-    showSwitch("voice", on ? "on" : "off", on ? "Voice on" : "Voice off");
+    if (on) showSwitch("voice", "on", "Voice on", "Voice on. Click to switch it off.", "#i-speaker");
+    else showSwitch("voice", "off", "Voice off", "Voice off. Click to switch it on.", "#i-speaker-off");
     get("settings-speaks").checked = on;
   },
   can_stop: ({on}) => {

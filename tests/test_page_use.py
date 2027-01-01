@@ -1017,7 +1017,7 @@ def test_f07_everything_can_be_reached(page: Page) -> None:
         if len(way) > 3 and way[-1] == way[0]:
             break
     assert {"log", "new", "steps", "wave", "attach", "mic", "voice", "input", "send", "stop", "countdown-stop", "Dismiss", "Try again"} <= set(way), way
-    assert [w for w in way if w in ("wave", "mic", "voice", "attach", "input", "send", "stop")][:7] == ["wave", "mic", "voice", "attach", "input", "send", "stop"]
+    assert [w for w in way if w in ("wave", "mic", "voice", "attach", "input", "send", "stop")][:7] == ["attach", "input", "mic", "voice", "wave", "send", "stop"]
     assert page.run('(() => { document.activeElement.blur(); return getComputedStyle(document.getElementById("bar")).borderTopColor; })()') == "rgb(37, 43, 54)"
     page.run('document.getElementById("log").focus()')
     page.run('document.getElementById("log").scrollTop = 0')

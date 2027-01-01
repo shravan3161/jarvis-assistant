@@ -34,6 +34,8 @@
     <symbol id="i-web" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500"/><path d="M3.500 12h17M12 3.500c5 5 5 12 0 17M12 3.500c-5 5-5 12 0 17"/></symbol>
     <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 6h6l2 2.500h10V19H3z"/></symbol>
     <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></symbol>
+    <symbol id="i-mic-off" viewBox="0 0 24 24"><path d="M9 9.500V11a3 3 0 0 0 4.800 2.400M15 11V6a3 3 0 0 0-5.800-1M5.500 11a6.500 6.500 0 0 0 10.300 5.300M18.500 11a6.500 6.500 0 0 1-.9 3.300M12 17.500V21M8.500 21h7M4 3.500l16 17"/></symbol>
+    <symbol id="i-speaker-off" viewBox="0 0 24 24"><path d="M12 12.500V19l-5-4.500H3.500v-5H7M9.300 7.400 12 5v4.500M15.500 9a4.500 4.500 0 0 1 1.300 3.800M18 6.500a8 8 0 0 1 1.800 9M4 3.500l16 17"/></symbol>
     <symbol id="i-speaker" viewBox="0 0 24 24"><path d="M3.5 9.5v5H7l5 4.5V5L7 9.5zM15.5 9a4.5 4.5 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/></symbol>
     <symbol id="i-quiet" viewBox="0 0 24 24"><path d="M3.5 9.5v5H7l5 4.5V5L7 9.5zM16 9.5l5 5M21 9.5l-5 5"/></symbol>
     <symbol id="i-bright" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M18.7 5.3l-2.1 2.1M7.4 16.6l-2.1 2.1"/></symbol>
@@ -102,10 +104,6 @@
       <button type="button" id="large" class="bare icon" aria-label="Large conversation" title="Large conversation" aria-pressed="false"><svg><use href="#i-large"/></svg></button>
     </header>
     <div id="bar">
-      <!-- The voice: it moves with what is said, and a click on it begins to listen -->
-      <button type="button" id="wave" aria-label="Talk to Jarvis" title="Click and talk (Ctrl+Space)"><i></i><i></i><i></i><i></i><i></i></button>
-      <button type="button" id="mic" class="switch" data-is="loading" disabled><svg><use href="#i-mic"/></svg><span>Loading</span></button>
-      <button type="button" id="voice" class="switch" data-is="on"><svg><use href="#i-speaker"/></svg><span>Voice on</span></button>
       <button type="button" id="attach" class="bare icon" aria-label="Attach files" title="Attach files or pictures. You can also drop them here, or paste a picture."><svg><use href="#i-clip"/></svg></button>
       <input type="file" id="files" multiple hidden>
       <div class="box">
@@ -114,6 +112,10 @@
         <textarea id="input" rows="1" placeholder="Type to Jarvis" aria-label="Type to Jarvis" autocomplete="off"
           spellcheck="false"></textarea>
       </div>
+      <button type="button" id="mic" class="switch" data-is="loading" aria-label="Loading" title="The microphone is getting ready" disabled><svg><use href="#i-mic"/></svg><span>Loading</span></button>
+      <button type="button" id="voice" class="switch" data-is="on" aria-label="Voice on" title="Voice on. Click to switch it off."><svg><use href="#i-speaker"/></svg><span>Voice on</span></button>
+      <!-- The voice: it moves with what is said, and a click on it begins to listen -->
+      <button type="button" id="wave" aria-label="Talk to Jarvis" title="Click and talk (Ctrl+Space)"><i></i><i></i><i></i><i></i><i></i></button>
       <button type="button" id="send" class="main" aria-label="Send" title="Send (Enter)"><svg><use href="#i-send"/></svg></button>
       <button type="button" id="stop" title="Stop (Esc)" disabled>Stop</button>
     </div>
