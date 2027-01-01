@@ -63,6 +63,8 @@ def change_drawing(
 4. The browser saves it: PNG, JPEG (`Page.captureScreenshot`) or PDF (`Page.printToPDF`).
 5. **What is kept** (`notes.py`, `data\drawings\pages`): the page of each drawing and its earlier versions, for 100 drawings and 10 versions each. So "make the title red" works weeks later, also when the file has been moved or renamed. "Take that back" doesn't ask Claude.
 
+Several new drawings in one reply are made side by side, at most 4 (SPEC 3.4). Claude writes their pages at the same time. Each hidden browser has a profile of its own (`browser`, `browser-2` and so on), and a second one starts only when 500 MB of memory are free; otherwise the finished pages take turns with the first.
+
 A page that is written has been paid for. If the PC has too little memory for the browser, or the browser breaks down, the page stays in memory, and the same call only finishes it.
 
 ### Sizes

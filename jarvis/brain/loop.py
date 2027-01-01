@@ -11,8 +11,10 @@ import re
 import threading
 import time
 from collections import deque
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field, replace
+from pathlib import PureWindowsPath
 from typing import TYPE_CHECKING, Any, Literal
 
 from jarvis import log
@@ -50,6 +52,8 @@ Ended = Literal["normal", "step_limit", "stopped", "problem"]
 
 MOST_CALLS = 40
 MOST_PAUSES = 5
+# So many new drawings of one reply are made side by side. Each takes minutes, and nearly all of that is waiting.
+MOST_DRAWINGS = 4
 MOST_REFUSALS = 3
 # Without the extras Claude doesn't shorten a long conversation by itself.
 LONGEST_PLAIN = 150_000
@@ -693,32 +697,48 @@ class Brain:
         return "normal"
 
     def _run_tools(self, talk: _Talk, request: _Request, calls: list[dict[str, Any]], why_not: str) -> None:
-        """Runs the calls of a reply one after the other. why_not: why none of them may run, or ""."""
+        """Runs the calls of a reply one after the other, but drawings that don't need each other side by side. why_not:
+        why none of them may run, or ""."""
         results = {call["id"]: _result(call, _not_run(FAULT)) for call in calls}
         try:
-            for call in calls:
+            for group in _side_by_side(calls):
                 if request.token.is_set:
                     why_not = why_not or OWNER_STOPPED
-                label, detail = self._toolbox.label(call["name"], call["input"])
+                for call in group:
+                    label, detail = self._toolbox.label(call["name"], call["input"])
+                    if why_not:
+                        self._steps.skip(call["id"], label, detail)
+                        results[call["id"]] = _result(call, _not_run(why_not))
+                        continue
+                    self._steps.start(call["id"], label, detail)
+                    request.times.start(call["id"], call["name"])
                 if why_not:
-                    self._steps.skip(call["id"], label, detail)
-                    results[call["id"]] = _result(call, _not_run(why_not))
                     continue
-                self._steps.start(call["id"], label, detail)
-                request.times.start(call["id"], call["name"])
-                outcome = self._toolbox.run(call, request.token)
-                request.times.end(call["id"], outcome.status == "done")
-                self._steps.end(call["id"], STEP_STATUS.get(outcome.status, outcome.status))
-                results[call["id"]] = _result(call, _content_of(outcome))
-                if outcome.status == "done":
-                    request.actions.append(Action(call["id"], outcome.summary, "done"))
-                elif outcome.has_acted or (outcome.status == "stopped" and not outcome.nothing_done):
-                    request.actions.append(Action(call["id"], outcome.summary, "stopped, may not have finished"))
-                if outcome.status in ("declined", "timeout"):
-                    why_not = OWNER_DECLINED
+                for call, outcome in self._outcomes(group, request.token):
+                    request.times.end(call["id"], outcome.status == "done")
+                    self._steps.end(call["id"], STEP_STATUS.get(outcome.status, outcome.status))
+                    results[call["id"]] = _result(call, _content_of(outcome))
+                    if outcome.status == "done":
+                        request.actions.append(Action(call["id"], outcome.summary, "done"))
+                    elif outcome.has_acted or (outcome.status == "stopped" and not outcome.nothing_done):
+                        request.actions.append(Action(call["id"], outcome.summary, "stopped, may not have finished"))
+                    if outcome.status in ("declined", "timeout"):
+                        why_not = OWNER_DECLINED
         finally:
             # Claude refuses a history in which a call has no result.
             talk.history.add_results(list(results.values()))
+
+    def _outcomes(
+        self, group: list[dict[str, Any]], token: CancelToken
+    ) -> Iterator[tuple[dict[str, Any], Outcome]]:
+        """Runs these calls at the same time, and gives each as soon as it has ended."""
+        if len(group) == 1:
+            yield group[0], self._toolbox.run(group[0], token)
+            return
+        with ThreadPoolExecutor(len(group), "drawing") as pool:
+            running = {pool.submit(self._toolbox.run, call, token): call for call in group}
+            for ended in as_completed(running):
+                yield running[ended], ended.result()
 
     def _close_at_limit(self, talk: _Talk, request: _Request) -> Ended:
         self._steps.end_all("stopped")
@@ -787,6 +807,38 @@ class Brain:
         self._speech.say_line(found.spoken)
         self._on_problem(found)
         return "problem"
+
+
+def _side_by_side(calls: list[dict[str, Any]]) -> list[list[dict[str, Any]]]:
+    """The calls in their order, and in groups that may run at the same time. Only new drawings that follow each other
+    share a group, and only if none makes a file that another one makes or needs."""
+    groups: list[list[dict[str, Any]]] = []
+    made: set[str] = set()
+    needed: set[str] = set()
+    for call in calls:
+        own, needs = _files_of_drawing(call)
+        fits = own and made and len(groups[-1]) < MOST_DRAWINGS and own not in made | needed and not needs & made
+        if fits:
+            groups[-1].append(call)
+        else:
+            groups.append([call])
+            made, needed = set(), set()
+        if own:
+            made.add(own)
+            needed |= needs
+    return groups
+
+
+def _files_of_drawing(call: dict[str, Any]) -> tuple[str, set[str]]:
+    """The names of the file that a new drawing makes and of those it needs, or nothing for any other call. Names without
+    their folders, because the same folder can be written in several ways."""
+    args = call["input"]
+    if call["name"] != "draw_picture" or not isinstance(args, dict):
+        return "", set()
+    pictures = args.get("pictures")
+    paths = [args.get("path"), args.get("like"), *(pictures if isinstance(pictures, list) else ())]
+    own, *needs = [PureWindowsPath(str(path or "")).name.rstrip(" .").casefold() for path in paths]
+    return own, set(needs) - {""}
 
 
 def _closing_text(texts: tuple[str, str], request: _Request) -> str:

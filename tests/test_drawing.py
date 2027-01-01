@@ -2,9 +2,11 @@
 from __future__ import annotations
 
 import re
+import threading
 import time
 from io import BytesIO
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -13,8 +15,9 @@ from PIL import Image
 from bench import Bench, real_bench
 from jarvis.brain.claude.wire import to_wire
 from jarvis.brain.cost import Meter
+from jarvis.brain.loop import Brain, _side_by_side
 from jarvis.brain.mind import CallFailed, Reply, Request
-from jarvis.cancel import CancelToken
+from jarvis.cancel import Cancelled, CancelToken
 from jarvis.drawing import artist, drawings, prompts
 from jarvis.drawing.drawings import Drawings
 from jarvis.drawing.notes import MOST_DRAWINGS, MOST_PAGES, Notes, Portfolio
@@ -23,8 +26,10 @@ from jarvis.drawing.sizes import SIZES, size_of
 from jarvis.drawing.typefaces import faces_for, families_in
 from jarvis.errors import ToolFailed
 from jarvis.insets import Inset
+from jarvis.perf import ToolTimes
 from jarvis.sites import fonts
 from jarvis.sites.edge import BrowserGone, PageError
+from jarvis.tools.registry import Outcome
 
 PAGE = """<!doctype html>
 <html lang="en"><head><title>Party</title><meta name="description" content="A cake &amp; three candles.">
@@ -393,6 +398,127 @@ def test_without_a_browser_or_in_a_trial(bench: Bench, pen: Pen, monkeypatch: py
     bench.services.drawings = None
     assert "can't be drawn" in bench.failure("change_drawing", change="x").replace("Nothing can be", "can't be")
     assert pen.requests == []
+
+
+# Several at a time ------------------------------------------------------------------------------------------------------------
+
+
+def draw(name: str, tool: str = "draw_picture", **more: Any) -> dict[str, Any]:
+    return {"id": f"{name}{tool}", "name": tool, "input": {"wish": "x", "path": f"Pictures\\{name}", **more}}
+
+
+def test_which_drawings_go_side_by_side() -> None:
+    def sizes(*calls: dict[str, Any]) -> list[int]:
+        groups = _side_by_side(list(calls))
+        assert [call for group in groups for call in group] == list(calls)
+        return [len(group) for group in groups]
+
+    a, b = draw("a.png"), draw("b.png")
+    assert sizes() == [] and sizes(a) == [1] and sizes(a, b) == [2]
+    assert sizes(*[draw(f"{n}.png") for n in range(6)]) == [4, 2]
+    assert sizes(a, draw("A.PNG")) == [1, 1] and sizes(a, draw("b.png", like="C:\\x\\a.png")) == [1, 1]
+    assert sizes(draw("a.png", pictures=["b.png"]), b) == [1, 1]
+    assert sizes(draw("a.png", pictures=["logo.png"]), draw("b.png", pictures=["logo.png"])) == [2]
+    assert sizes(a, draw("c", "make_document"), b) == [1, 1, 1] and sizes(draw("a.png", "change_drawing"), draw("b.png", "change_drawing")) == [1, 1]
+    assert sizes({"id": "1", "name": "draw_picture", "input": {}}, {"id": "2", "name": "draw_picture", "input": "x"}, a) == [1, 1, 1]
+
+
+class Together:
+    """A Claude that begins to answer only once so many drawings wait for it. Each gets a page of its own."""
+
+    def __init__(self, count: int) -> None:
+        self.gate = threading.Barrier(count)
+
+    def call(self, request: Request, token: CancelToken, on_item: Any = None) -> Reply:
+        text = GOOD
+        if len(request.messages) == 1:
+            self.gate.wait(10)
+            [name] = re.findall(r"CHILD-\d", str(request.messages))[:1]
+            text = PAGE.replace("Asha", name)
+        return Reply([{"type": "text", "text": text}], "end_turn", request.model, {}, None, dollars=0.05)
+
+
+@pytest.mark.parametrize("has_room", [True, False])
+def test_four_drawings_at_the_same_time(bench: Bench, monkeypatch: pytest.MonkeyPatch, has_room: bool) -> None:
+    lock, open_now, most, folders = threading.Lock(), set[str](), [0], set[str]()
+
+    class Counted(Behind):
+        def __init__(self, folder: Path, token: CancelToken) -> None:
+            self.folder = folder.name
+
+        def begin(self) -> None:
+            with lock:
+                assert self.folder not in open_now
+                open_now.add(self.folder)
+                folders.add(self.folder)
+                most[0] = max(most[0], len(open_now))
+
+        def close(self) -> None:
+            with lock:
+                open_now.remove(self.folder)
+
+    class Own(Stand):
+        def show(self, page: str) -> list[str]:
+            self.page = page
+            time.sleep(0.3)
+            return []
+
+        def save(self, ending: str) -> bytes:
+            return self.page.encode()
+
+    monkeypatch.setattr(drawings, "Hidden", Counted)
+    monkeypatch.setattr(drawings, "Canvas", Own)
+    monkeypatch.setattr(drawings.Browsers, "_has_room", lambda self: has_room)
+    bench.services.drawings._mind["client"] = lambda mind=Together(4): mind
+    outcomes: dict[int, Any] = {}
+    threads = [threading.Thread(target=lambda n=n: outcomes.update({n: bench.run("draw_picture", wish=f"CHILD-{n}", path=f"Pictures\\{n}.png", show=False)})) for n in range(4)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(20)
+    assert [outcomes[n].status for n in range(4)] == ["done"] * 4
+    for n in range(4):
+        assert set(re.findall(rb"CHILD-\d", (bench.paths.pictures / f"{n}.png").read_bytes())) == {f"CHILD-{n}".encode()}
+        assert f"CHILD-{n}" in bench.services.drawings.portfolio.find(bench.paths.pictures / f"{n}.png").pages[-1]
+    assert open_now == set() and bench.services.drawings._browsers._taken == set()
+    assert (most[0] > 1 and len(folders) == most[0]) if has_room else (most[0] == 1 and folders == {"browser"})
+
+
+def test_a_stop_ends_a_drawing_that_waits_for_a_browser(bench: Bench) -> None:
+    browsers, token = bench.services.drawings._browsers, CancelToken()
+    with browsers.one(CancelToken()):
+        threading.Timer(0.3, token.cancel).start()
+        with pytest.raises(Cancelled), browsers.one(token) as take:
+            take()
+    assert browsers._taken == set()
+
+
+@pytest.mark.parametrize("is_stopped", [False, True])
+def test_the_loop_draws_side_by_side(is_stopped: bool) -> None:
+    """The results keep the order of the calls, whichever ends first, and a stop ends all of them and what comes behind."""
+    gate, token, results, steps = threading.Barrier(4), CancelToken(), [], []
+
+    class Box:
+        def label(self, name: str, args: Any) -> tuple[str, str]:
+            return name, ""
+
+        def run(self, call: dict[str, Any], token: CancelToken) -> Outcome:
+            if call["name"] == "draw_picture":
+                if gate.wait(10) == 0 and is_stopped:
+                    token.cancel()
+                token.wait(5 if is_stopped else 0.3 - int(call["input"]["path"][9]) / 10)
+            return Outcome("stopped" if token.is_set else "done", [{"type": "text", "text": call["id"]}], call["id"])
+
+    brain = Brain.__new__(Brain)
+    brain._toolbox = Box()
+    brain._steps = SimpleNamespace(start=lambda *step: steps.append(step), end=lambda *step: steps.append(step), skip=lambda *step: steps.append(("skipped", step[0])))
+    talk = SimpleNamespace(history=SimpleNamespace(add_results=results.extend))
+    request = SimpleNamespace(token=token, times=ToolTimes(), actions=[])
+    calls = [*[draw(f"{n}.png") for n in range(4)], draw("deck.pptx", "make_document")]
+    brain._run_tools(talk, request, calls, "")
+    assert [result["tool_use_id"] for result in results] == [call["id"] for call in calls] and len(request.actions) == (4 if is_stopped else 5)
+    assert [("is_error" in result) for result in results] == [is_stopped] * 5
+    assert [step[0] for step in steps[:4]] == [call["id"] for call in calls[:4]] and (("skipped", calls[4]["id"]) in steps) is is_stopped
 
 
 # Changing --------------------------------------------------------------------------------------------------------------------
