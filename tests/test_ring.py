@@ -1,4 +1,6 @@
-"""The ring as a button, in the page: what a click, its key and a card do (SPEC 7.3 and 8.7). Needs a browser."""
+"""The waveform beside the input as a button, in the page: what a click, its key and a card do, and how its bars move (SPEC 7.3 and 8.7). Needs a browser.
+
+It stands where the ring of the old window was, and does the same. The ring itself is gone, and so is everything that was drawn around it."""
 from __future__ import annotations
 
 import time
@@ -8,7 +10,7 @@ from typing import Any
 
 import pytest
 from devtools import HeadlessEdge
-from page_tools import card, new_page, send, settle, show, state, taken
+from page_tools import card, hold, new_page, send, settle, show, state, taken
 
 # Longer than the time in which a second click counts for nothing
 LATER = 0.8
@@ -33,7 +35,7 @@ def page(edge: HeadlessEdge, tmp_path: Path) -> Iterator[Any]:
 # In both, at is the time that the browser is told. On a busy PC it hears of a click much later.
 
 def click(page: Any, *at: float) -> None:
-    x, y = page.run('(() => { const r = document.getElementById("ring").getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()')
+    x, y = page.run('(() => { const r = document.getElementById("wave").getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()')
     for number, moment in enumerate(at or (time.time(),), start=1):
         for kind in ("mousePressed", "mouseReleased"):
             page.call("Input.dispatchMouseEvent", type=kind, x=x, y=y, button="left", clickCount=number, timestamp=moment)
@@ -78,7 +80,7 @@ def test_the_keys(page: Any) -> None:
     press(page, " ", "Space", 32, text=" ")
     assert len(taken(page, "talk")) == 1 and page.run('document.getElementById("input").value') == " "
     settle(page, LATER)
-    page.run('document.getElementById("ring").focus()')
+    page.run('document.getElementById("wave").focus()')
     press(page, "Enter", "Enter", 13, text="\r")
     assert len(taken(page, "talk")) == 2
 
@@ -86,7 +88,7 @@ def test_the_keys(page: Any) -> None:
 def test_no_card_locks_it(page: Any) -> None:
     """Every card can be answered aloud."""
     send(page, state("approval"), card("c1"))
-    assert page.run('document.getElementById("ring").disabled') is False
+    assert page.run('document.getElementById("wave").disabled') is False
     settle(page, LATER)
     click(page)
     assert len(taken(page, "talk")) == 1
@@ -112,5 +114,28 @@ def test_the_click_that_brings_the_window_to_the_front(page: Any) -> None:
 
 
 def test_its_name_and_its_place(page: Any) -> None:
-    names = page.run('(() => { const r = document.getElementById("ring"); return [r.getAttribute("aria-label"), r.title, r.type, r.querySelector("svg").getAttribute("aria-hidden")]; })()')
-    assert names == ["Talk to Jarvis", "Click and talk (Ctrl+Space)", "button", "true"]
+    names = page.run('(() => { const r = document.getElementById("wave"); return [r.getAttribute("aria-label"), r.title, r.type, r.textContent]; })()')
+    assert names == ["Talk to Jarvis", "Click and talk (Ctrl+Space)", "button", ""], "the bars say nothing of their own"
+    place = page.run("""(() => { const box = e => document.getElementById(e).getBoundingClientRect(), [wave, bar, mic] = ["wave", "bar", "mic"].map(box);
+      return [wave.left >= bar.left && wave.right <= mic.left && wave.top >= bar.top && wave.bottom <= bar.bottom, Math.min(wave.width, wave.height) >= 32]; })()""")
+    assert place == [True, True], "first in the bar, whole, and large enough to hit"
+    assert page.run('["ring", "stage", "space"].filter(id => document.getElementById(id))') == [], "nothing is left of the ring"
+
+
+def test_its_bars_move_with_the_voice(page: Any) -> None:
+    """They stand still until somebody speaks, show how loud it is, and come to rest again."""
+    page.call("Emulation.setEmulatedMedia", features=[{"name": "prefers-reduced-motion", "value": "no-preference"}])
+    bars = '[...document.getElementById("wave").children].map(bar => Number(bar.style.scale.split(" ")[1]))'
+    at_rest = page.run(bars)
+    assert len(at_rest) == 5 and all(0 < height < 1 for height in at_rest)
+    hold(page, 16, [80] * 22)
+    settle(page, 0.3)
+    assert page.run(bars) == at_rest, "nobody is listening yet"
+    hold(page, 0)
+    send(page, state("listening"))
+    hold(page, 16, [80] * 22)
+    page.wait(f"{bars}.every(height => height > .8)", seconds=5)
+    hold(page, 16, [20] * 22)
+    page.wait(f"{bars}.every(height => height < .5)", seconds=5)
+    hold(page, 0)
+    page.wait(f"{bars}.join() === {str(at_rest)!r}.slice(1, -1).replaceAll(' ', '')", seconds=12)

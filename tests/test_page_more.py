@@ -204,22 +204,75 @@ def test_too_large(page: Page) -> None:
 
 # How it looks
 
+def _calm_layout() -> str:
+    """LAYOUT of test_page.py, which was written for the window before this one, with what the calm window does on purpose. Everything else counts as it did."""
+    changes = {
+        '"voice-panel", "model-panel"': '"voice-panel", "talks-panel", "model-panel"',
+        # Words for those who have the window read to them. They are cut down to nothing, so they can neither lie on something nor be cut off.
+        "const shown = e =>": 'const shown = e => !e.closest("#system > * > span") || getComputedStyle(e.closest("#system > * > span")).clipPath !== "inset(50%)" ? visible(e) : false;\n  const visible = e =>',
+        # The space around the letters of the clock and of the battery, and around a few buttons, reaches into the empty edge of their card. HELD looks at them.
+        "if (style.display ===": 'if (e.matches("#digital, #energy > .faint, #recent > .head, #system > p:has(#voice-name)") || innerWidth < 1080 && e.matches("#system > p:has(#model-name)")) continue;\n    if (style.display ===',
+    }
+    layout = LAYOUT
+    for old, new in changes.items():
+        assert layout.count(old) == 1, old
+        layout = layout.replace(old, new)
+    return layout
+
+
+CALM_LAYOUT = _calm_layout()
+# What may stick out of its own box has to stay inside of its card, with everything in it. The line of the clock is higher than its digits, which leave a seventh free above and below.
+HELD = """[["#digital b", "#hud"], ["#energy, #energy > .faint", "#system"], ["#recent > .head, #recent > .head *", "#recent"], ["#system > p:has(#voice-name) *", "#system"],
+  ...(innerWidth < 1080 ? [["#system > p:has(#model-name) *", "#system"]] : [])]
+  .flatMap(([what, card]) => [...document.querySelectorAll(what)].filter(e => e.checkVisibility({checkVisibilityCSS: true})).filter(e => {
+    const r = e.getBoundingClientRect(), c = document.querySelector(card).getBoundingClientRect(), free = e.matches("#digital b") ? r.height / 7 : 0;
+    return r.left < c.left || r.right > c.right || r.top + free < c.top || r.bottom - free > c.bottom; }).map(e => `${what}: ${e.textContent.trim().slice(0, 30)} out of ${card}`))"""
+LONG_NAMES = ["plan.docx", "a very long name of a file that goes on and on until nobody reads it any more 2026-12-27.xlsx", "photo.jpg", "W" * 100]
+
+
+def attached(names: list[str]) -> dict[str, Any]:
+    return {"type": "attached", "items": [{"id": f"f{n}", "name": name, "state": "ready"} for n, name in enumerate(names)]}
+
+
 @pytest.mark.parametrize("size", SIZES)
 def test_nothing_is_cut_off(edge: HeadlessEdge, tmp_path: Path, size: str) -> None:
-    layout = LAYOUT.replace('"voice-panel", "model-panel"', '"voice-panel", "talks-panel", "model-panel"')
-    assert layout != LAYOUT
     page = new_page(edge, size)
     show(page, tmp_path)
     send(page, *desk_data.usual(), *[e for e in conversation() if e["type"] not in ("agents", "countdown")], state("idle"))
-    names = ["plan.docx", "a very long name of a file that goes on and on until nobody reads it any more 2026-12-27.xlsx", "photo.jpg", "W" * 100]
-    send(page, {"type": "attached", "items": [{"id": f"f{n}", "name": name, "state": "ready"} for n, name in enumerate(names)]})
+    send(page, attached(LONG_NAMES))
     settle(page, 0.4)
-    assert page.run(layout) == []
+    assert page.run(CALM_LAYOUT) == [] and page.run(HELD) == []
     long = {"id": "20261225-000000", "title": "W" * 80, "when": "Friday, 25 December 2026, 00:00", "about": "x" * 200}
     send(page, PANEL | {"items": [*TALKS, *[long | {"id": str(n)} for n in range(30)]], "message": "The 100 newest of 240 are shown. Search for others."})
     settle(page, 0.4)
-    assert page.run(layout) == []
+    assert page.run(CALM_LAYOUT) == [] and page.run(HELD) == []
     page.close()
+
+
+@pytest.mark.parametrize("size", SIZES)
+def test_the_first_attached_files_are_whole(edge: HeadlessEdge, tmp_path: Path, size: str) -> None:
+    """More of them can be scrolled to, but the first row stands there with its edges."""
+    page = new_page(edge, size)
+    show(page, tmp_path)
+    send(page, attached(LONG_NAMES))
+    settle(page, 0.2)
+    for view in ("usual", "large"):
+        chip, cross, box = page.run('["#attached li", "#attached li button", "#attached"].map(s => { const r = document.querySelector(s).getBoundingClientRect(); return [r.top, r.bottom]; })')
+        assert box[0] - .5 <= chip[0] <= cross[0] and cross[1] <= chip[1] <= box[1] + .5, f"{view}: {cross} in {chip} in {box}"
+        assert cross[1] - cross[0] >= 24, "large enough to hit"
+        page.click("#large")
+        settle(page, 0.2)
+    page.close()
+
+
+def test_the_title_of_a_source_can_be_read(page: Page) -> None:
+    send(page, *conversation())
+    settle(page, 0.2)
+    title, address = "A title that goes on for a very long time, because some pages have titles like that", "https://www.station.example/map"
+    assert page.run("""(b => [b.title, b.querySelector("bdi").scrollWidth > b.querySelector("bdi").clientWidth])([...document.querySelectorAll(".sources button")].at(-1))""") == [
+        f"{title}\n{address}", True]
+    page.run("""[...document.querySelectorAll(".sources button")].at(-1).click()""")
+    assert taken(page, "open_link") == [[address]], "a click still leads to the address alone"
 
 
 # With a running Jarvis behind it

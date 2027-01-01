@@ -214,7 +214,10 @@ def test_the_steps_of_a_task_that_is_over(page: Page) -> None:
     send(page, step("c", "done", 1), step("d", "failed", 1))
     assert text_of(page, "#steps").startswith("Completed 2 steps · 4.3 s Step c."), "a new task shows its own steps while it runs"
     send(page, *over)
-    assert text_of(page, "#steps") == "Completed 2 steps · 4.3 s Completed 1 of 2 steps · 2.0 s"
+    assert text_of(page, "#steps") == "Completed 3 of 4 steps · 6.3 s", "one line stands for all tasks"
+    assert page.run('document.querySelector("#steps .task").dataset.status') == "failed", "and it says that something went wrong"
+    page.click("#steps .task button")
+    assert all(f"Step {name}." in text_of(page, "#steps") for name in "abcd"), "a click shows every one of them"
 
 
 def test_the_page_keeps_200_turns_and_50_steps(page: Page) -> None:
@@ -245,16 +248,16 @@ def test_buttons_and_status_line(page: Page) -> None:
     assert text_of(page, ".cost") == "Claude, estimated under $0.01", "the other values come from the gauges"
 
 
-# Whether the bar has the colour of a card, in whichever part of it.
-AMBER = """(() => { const amber = "rgb(255, 176, 46)", bar = document.getElementById("countdown");
+# Whether the bar has the red of something urgent, in whichever part of it.
+URGENT = """(() => { const urgent = "rgb(242, 85, 90)", bar = document.getElementById("countdown");
   return [bar, ...bar.querySelectorAll("*")].some(e => [null, "::before", "::after"].some(part => { const s = getComputedStyle(e, part);
-    return !(part && s.content === "none") && (s.backgroundColor === amber || s.color === amber
-      || ["Top", "Right", "Bottom", "Left"].some(side => s[`border${side}Color`] === amber && parseFloat(s[`border${side}Width`]) > 0)); })); })()"""
+    return !(part && s.content === "none") && (s.backgroundColor === urgent || s.color === urgent
+      || ["Top", "Right", "Bottom", "Left"].some(side => s[`border${side}Color`] === urgent && parseFloat(s[`border${side}Width`]) > 0)); })); })()"""
 
 
 def test_the_countdown(page: Page) -> None:
     send(page, {"type": "countdown", "text": "Shutting down", "seconds": 30, "at": ""})
-    assert "Shutting down in 30 seconds" in text_of(page, "#countdown") and page.run(AMBER)
+    assert "Shutting down in 30 seconds" in text_of(page, "#countdown") and page.run(URGENT)
     page.wait('document.getElementById("countdown").innerText.includes("Shutting down in 28 seconds")', seconds=4)
     assert text_of(page, "#countdown-stop") == "Stop it"
     page.click("#countdown-stop")
@@ -267,7 +270,7 @@ def test_the_countdown(page: Page) -> None:
 def test_a_shutdown_that_is_planned(page: Page) -> None:
     send(page, {"type": "countdown", "text": "Going to sleep", "seconds": 30, "at": "21:10"})
     bar = lambda: " ".join((text_of(page, "#countdown") or "").split())
-    assert bar() == "Going to sleep at 21:10 Stop it" and not page.run(AMBER), "it isn't urgent yet"
+    assert bar() == "Going to sleep at 21:10 Stop it" and not page.run(URGENT), "it isn't urgent yet"
     settle(page, 2.2)
     assert bar() == "Going to sleep at 21:10 Stop it", "nothing counts down yet"
     page.key("Escape")
@@ -276,7 +279,7 @@ def test_a_shutdown_that_is_planned(page: Page) -> None:
     page.click("#countdown-stop")
     page.wait("window.taken.some(t => t.name === 'stop_power')")
     send(page, {"type": "countdown", "text": "Going to sleep", "seconds": 30, "at": ""})
-    assert bar() == "Going to sleep in 30 seconds Stop it" and page.run(AMBER)
+    assert bar() == "Going to sleep in 30 seconds Stop it" and page.run(URGENT)
     page.wait('document.getElementById("countdown").innerText.includes("Going to sleep in 29 seconds")', seconds=3)
 
 
@@ -642,7 +645,7 @@ def test_a_diff_shows_what_was_added_and_removed(page: Page) -> None:
         const e = [...document.querySelectorAll("#card *")].find(e => !e.children.length && e.textContent.includes(words)); let found = "";
         for (let p = e; p.id !== "card"; p = p.parentElement) { const s = getComputedStyle(p); for (const side of ["Left", "Right"]) if (parseFloat(s[`border${side}Width`]) && s[`border${side}Style`] !== "none") found += s[`border${side}Color`] + ";"; if (s.boxShadow !== "none") found += s.boxShadow; }
         rows[words] = found; } return rows; })()""")
-    neon, red = "rgb(30, 155, 255)", "rgb(255, 85, 96)"
+    neon, red = "rgb(76, 141, 255)", "rgb(242, 85, 90)"
     assert neon in lines["new = 2"] and red not in lines["new = 2"] and red in lines["old = 1"] and neon not in lines["old = 1"]
     assert neon not in lines["import shutil"] and red not in lines["import shutil"]
 
@@ -916,16 +919,24 @@ def test_f12_a_long_reply_in_small_pieces(page: Page) -> None:
 # With a running App: F7, F15, F16, A3 to A5
 # ---------------------------------------------------------------------------------------------------------------------
 
+# Red, green, blue and how solid it is: the ring around what has the focus, and the edge of the bar while the input has it. At other times that is #252B36.
+RING, BAR_IN_USE = [157, 194, 255, 255], [76, 141, 255, 255]
+
+
 def focus(page: Page) -> str:
     """The id of the focused element, or its words. Checks its ring on the way (F7). The title of a card has none, because nothing can be pressed there, and around
-    a pane that fills its place there is no room, so its ring lies inside."""
-    name, style, width, colour, away = page.run("""(e => { const s = getComputedStyle(e);
-      return [e.id || e.textContent.trim().slice(0, 40), s.outlineStyle, s.outlineWidth, s.outlineColor, s.outlineOffset]; })(document.activeElement)""")
+    a pane that fills its place there is no room, so its ring lies inside, as it does for the rows of the recent conversations, which fill their list. The input has no edge of its own: the edge of the whole bar lights up instead."""
+    name, style, width, colour, away, edge, is_recent = page.run("""(e => { const s = getComputedStyle(e), bar = getComputedStyle(document.getElementById("bar"));
+      const seen = colour => { const c = document.createElement("canvas").getContext("2d"); c.fillStyle = colour; c.fillRect(0, 0, 1, 1); return [...c.getImageData(0, 0, 1, 1).data]; };
+      return [e.id || e.textContent.trim().slice(0, 40), s.outlineStyle, s.outlineWidth, seen(s.outlineColor), s.outlineOffset,
+              [bar.borderTopStyle, bar.borderTopWidth, seen(bar.borderTopColor), bar.boxShadow.startsWith(`${bar.borderTopColor} 0px 0px 0px 1px`)], !!e.closest("#recent-list")]; })(document.activeElement)""")
     if name == "card-title":
         assert style == "none" or width == "0px", "a ring around the title of the card"
+    elif name == "input":
+        assert edge == ["solid", "1px", BAR_IN_USE, True], "the bar doesn't show that the input has the focus"
     else:
-        wanted = {"log": "-2px", "steps": "-2px", "card-body": "-2px", "note": "-8px"}.get(name, "2px")
-        assert (style, width, colour, away) == ("solid", "2px", "rgb(244, 255, 255)", wanted), f"no ring on {name}"
+        wanted = {"log": "-2px", "steps": "-2px", "card-body": "-2px", "note": "-8px"}.get(name, "-2px" if is_recent else "2px")
+        assert (style, width, colour, away) == ("solid", "2px", RING, wanted), f"no ring on {name}"
     return name
 
 
@@ -1005,8 +1016,9 @@ def test_f07_everything_can_be_reached(page: Page) -> None:
         way.append(focus(page))
         if len(way) > 3 and way[-1] == way[0]:
             break
-    assert {"log", "new", "steps", "mic", "voice", "input", "send", "stop", "countdown-stop", "Dismiss", "Try again"} <= set(way), way
-    assert [w for w in way if w in ("mic", "voice", "input", "send", "stop")][:5] == ["mic", "voice", "input", "send", "stop"]
+    assert {"log", "new", "steps", "wave", "attach", "mic", "voice", "input", "send", "stop", "countdown-stop", "Dismiss", "Try again"} <= set(way), way
+    assert [w for w in way if w in ("wave", "mic", "voice", "attach", "input", "send", "stop")][:7] == ["wave", "mic", "voice", "attach", "input", "send", "stop"]
+    assert page.run('(() => { document.activeElement.blur(); return getComputedStyle(document.getElementById("bar")).borderTopColor; })()') == "rgb(37, 43, 54)"
     page.run('document.getElementById("log").focus()')
     page.run('document.getElementById("log").scrollTop = 0')
     page.key("ArrowDown")

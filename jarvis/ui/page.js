@@ -532,7 +532,7 @@ function plainLine(element) {
 }
 
 function linkOf(button) {
-  return [button.querySelector("bdi").textContent, button.title];
+  return [button.querySelector("bdi").textContent, button.dataset.address ?? button.title];
 }
 
 function styledText(parts) {
@@ -629,7 +629,9 @@ function addSources({items}) {
   const list = make("ul");
   for (const {title, url, host} of items) {
     const button = makeButton("quiet", "", () => ask("open_link", url));
-    button.title = url;
+    // The pill cuts a long title off, so this says all of it. The address has a line of its own, which no title can imitate.
+    button.title = `${title.replace(/\s+/g, " ").trim()}\n${url}`;
+    button.dataset.address = url;
     button.append(apart(title), " ", make("span", "", host));
     const item = make("li");
     item.append(button);

@@ -11,6 +11,8 @@
   --edge: #3A4352;
   --mid: #3A4352;
   --dim: #333B49;
+  /* Around what one fills in or chooses. It has to be found, so it is brighter than a line that only divides. */
+  --outline: #6A7484;
   --rule: #252B36;
   --deep: #1B202A;
   --raised: #1B202A;
@@ -34,6 +36,8 @@
   font-size: clamp(9px, min(100vw / 128, 100vh / 70), 13.5px);
 }
 :root:is(:not([data-own]), [data-look="blue"]) { --neon: #4C8DFF; --spark: #8DB6FF; }
+/* A little lighter than in page.css, so that its words can be read on the lighter boxes. */
+:root[data-own][data-look="violet"] { --neon: #AB69FF; }
 
 :root {
   background: var(--bg);
@@ -51,7 +55,10 @@
   :is(button.main, button.yes):hover:not(:disabled) { background: color-mix(in oklab, var(--neon) 86%, #FFFFFF); }
   button:is(.quiet, .bare, .link, .copy) { border-color: transparent; }
   button.quiet:hover { background: none; }
-  :is(input:not([type="range"], [type="checkbox"], [type="radio"]), select, textarea) { border-color: var(--line); border-radius: 8px; }
+  :is(input:not([type="range"], [type="checkbox"], [type="radio"]), select, textarea) { border-color: var(--outline); border-radius: 8px; }
+  .choices input[type="radio"]:not(:checked) { border-color: var(--outline); }
+  button.main:disabled { color: var(--muted); }
+  .star:not([aria-pressed="true"]) { color: var(--muted); }
   .panel > div { border-color: var(--line); border-top-width: 1px; border-radius: 16px; background: var(--sheet); }
   .mark { border-radius: 50%; }
   .code { overflow: hidden; border-radius: 8px; }
@@ -94,7 +101,7 @@
   .set input[type="checkbox"]:checked { background: var(--neon); }
   .set input[type="checkbox"]:checked::before { translate: 16px; }
   .set input:disabled { opacity: .45; cursor: default; }
-  .set input[type="range"] { flex: none; width: 120px; accent-color: var(--neon); }
+  .set input[type="range"] { flex: none; width: 120px; border-color: var(--outline); accent-color: var(--neon); }
   .set select { flex: none; max-width: 160px; height: 32px; padding: 0 8px; font: 500 13px/1 var(--plain); }
   .set .amount { font: 600 15px/1 var(--plain); font-variant-numeric: tabular-nums; }
   /* A dot and a word, so that nobody has to go by the colour. */
@@ -282,6 +289,8 @@
   /* The input floats at the end: the voice at its left, then what can be switched and attached, and at the right the way to send */
   #bar { grid-area: 4 / 1; margin-top: .6rem; padding: .7rem; grid-template-columns: repeat(4, auto) minmax(0, 1fr) auto auto; gap: 0 .3rem; border: 1px solid var(--line); border-radius: 18px; background: var(--sheet); box-shadow: 0 8px 24px rgb(0 0 0 / 28%); }
   #bar:focus-within { border-color: color-mix(in srgb, var(--neon) 55%, var(--line)); }
+  /* The input has no edge of its own, so the whole bar shows that one can type. */
+  #bar:has(#input:focus) { border-color: var(--neon); box-shadow: 0 0 0 1px var(--neon), 0 8px 24px rgb(0 0 0 / 28%); }
   #bar button { height: max(34px, 3.6rem); border-radius: 12px; }
   #bar :is(.icon, #send) { width: max(34px, 3.6rem); padding: 0; justify-content: center; }
   #bar .icon svg, #send svg { width: max(17px, 1.9rem); height: max(17px, 1.9rem); }
@@ -292,8 +301,10 @@
   #bar #input { grid-area: 3 / 5; min-height: max(34px, 3.6rem); padding: calc(max(17px, 1.8rem) - .75em) 1rem; border: 0; outline: none; background: none; font-size: max(14px, 1.4rem); line-height: 1.5; }
   #bar #stop { font: 600 max(12px, 1.2rem)/1 var(--plain); }
   #bar #stop:disabled { display: none; }
-  #attached { grid-area: 2 / 1 / 3 / 8; padding-bottom: .5rem; }
+  /* Two rows of files, or one in a wide and low window, each with its whole edge. --file is how high one of them is. */
+  #bar #attached { --file: calc(max(26px, 2.6rem) + .2rem + 2px); grid-area: 2 / 1 / 3 / 8; max-height: calc(2 * var(--file) + 1rem); padding-bottom: .5rem; }
   #attached li { border-radius: 8px; }
+  #bar #attached button { height: max(26px, 2.6rem); outline-offset: -2px; }
   #next { grid-area: 1 / 1 / 2 / 8; margin: 0; }
 
   /* Five bars that move with the voice, see wave.js. While Jarvis thinks, they go up and down by themselves. */
@@ -335,8 +346,9 @@
   #pop-body .looks button { border-color: var(--line); border-radius: 10px; background: linear-gradient(var(--neon), var(--neon)) 50% 28% / 1.6rem 1.6rem no-repeat, var(--field); }
 }
 
-/* Each piece shows the colour that it stands for, and "blue" the one of this window. */
+/* Each piece shows the colour that it stands for, and "blue" and "violet" the ones of this window. */
 :root #pop-body .looks [data-look="blue"] { --neon: #4C8DFF; }
+:root #pop-body .looks [data-look="violet"] { --neon: #AB69FF; }
 
 @keyframes drawer { from { translate: 24px; opacity: 0; } }
 @keyframes wave { from { scale: 1 .25; } to { scale: 1 .9; } }
@@ -359,6 +371,10 @@
     #talk { grid-area: 1 / 1 / 6 / 4; max-width: 104rem; padding: 0; background: none; box-shadow: none; }
     :is(#when, #weather, #next-up, #system, #energy, #aside) { visibility: hidden; }
   }
+}
+
+@media (min-aspect-ratio: 8/5) and (min-width: 1080px) and (min-height: 560px) {
+  :root body:not(.large) #bar #attached { max-height: calc(var(--file) + .5rem); }
 }
 
 /* With little room: the conversation, and beside it the PC and what Jarvis does */

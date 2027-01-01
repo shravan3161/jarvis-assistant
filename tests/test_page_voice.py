@@ -9,13 +9,16 @@ from typing import Any
 
 import pytest
 
+from desk_data import usual
 from devtools import HeadlessEdge, Page
 from fake_elevenlabs import FakeElevenLabs
 from helpers import contents, wait_until
 from page_tools import (FOUR_MODELS, SCRIPT, SIZES, VOICE_NAMES, VOICE_SCENES, LivePage, card, new_page, prepare_voice, send, settle, show, state,
                         taken)
 from talking import Talker
-from test_page import CONTRAST, LAYOUT
+from test_looks import CALM_CONTRAST
+from test_page import LAYOUT
+from test_page_more import CALM_LAYOUT, HELD
 from test_page_use import Recorder, api, focus, page, press, shown, tab_to, text_of                                              # noqa: F401
 
 pytestmark = pytest.mark.window
@@ -69,7 +72,8 @@ def test_h21_nothing_is_cut_off(edge: HeadlessEdge, tmp_path: Path, size: str, n
     page = new_page(edge, size)
     show(page, tmp_path)
     prepare_voice(page, name)
-    found = page.run(LAYOUT)
+    # Over the window lies a panel, or nothing. Then it is the calm window itself, with what it does on purpose.
+    found = page.run(LAYOUT) if VOICE_SCENES[name] else page.run(CALM_LAYOUT) + page.run(HELD)
     page.close()
     assert found == []
 
@@ -80,8 +84,23 @@ def test_h21_contrast(page: Page, name: str) -> None:                           
     for kind in ("info", "busy", "error", "ok"):
         send(page, panel(**VOICE_SCENES[name]) | {"kind": kind, "message": "Something to read."})
         settle(page, 0.2)
-        result = page.run(CONTRAST)
-        assert result["bad"] == [] and result["looked"] > 40
+        result = page.run(CALM_CONTRAST)
+        assert result["bad"] == result["fields"] == [] and result["looked"] > 40
+
+
+# What the calm window once had too faint
+def test_save_key_can_be_read_while_it_waits(page: Page) -> None:                                                        # noqa: F811
+    prepare_voice(page, "voice key")
+    send(page, panel(**VOICE_SCENES["voice key"]) | {"kind": "busy", "message": "Something to read."})
+    settle(page, 0.2)
+    assert page.run("[...document.querySelectorAll('button:disabled')].some(e => e.textContent === 'Save key' && e.checkVisibility())")
+    assert page.run(CALM_CONTRAST)["bad"] == []
+
+
+@pytest.mark.parametrize("name", ["voice key", "eight voices", "four models"])
+def test_the_edge_of_a_field_can_be_seen(page: Page, name: str) -> None:                                                 # noqa: F811
+    prepare_voice(page, name)
+    assert page.run(CALM_CONTRAST)["fields"] == []
 
 
 @pytest.mark.parametrize("size", SIZES)
@@ -366,7 +385,8 @@ def chosen_model(page: Page) -> list[str]:                                      
 
 
 def test_q20_the_words_of_the_model_panel(page: Page) -> None:                                                           # noqa: F811
-    send(page, state("idle"), {"type": "model_used", "text": "Model: Opus 5.6"})
+    # With what the PC does, because everything around the name of the model is dim until the first of it has come.
+    send(page, *usual(), state("idle"), {"type": "model_used", "text": "Model: Opus 5.6"})
     assert text_of(page, "#model-name") == "Opus 5.6" and not shown(page, "#model-panel")
     send(page, models())
     assert text_of(page, "#model-panel") == (
@@ -383,7 +403,7 @@ def test_q20_the_words_of_the_model_panel(page: Page) -> None:                  
     assert {name for kind, name, _ in found if kind == "button"} == {"Done", "Price page"}, "what the panel covers can't be reached"
     send(page, models(before="Fable 5.2", kind="error", message="Say <b>something</b>."))
     settle(page, 0.2)
-    assert page.run(CONTRAST)["bad"] == []
+    assert page.run(CALM_CONTRAST)["bad"] == []
     assert text_of(page, "#model-before") == "Go back to Fable 5.2" and text_of(page, "#model-status") == "Say <b>something</b>."
     send(page, VOICE_SCENES["nine models"], {"type": "model_used", "text": f"Model: {SCRIPT}"})
     assert page.run('document.querySelectorAll("#model-panel img, #model-name *").length') == 0 and SCRIPT in text_of(page, "#model-list")
