@@ -1,6 +1,7 @@
 """Jarvis's browser with everything around it: the headless Edge for its window, and a Claude that follows a script."""
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -57,6 +58,12 @@ class HeadlessWindow:
     def show(self) -> None:
         self.wire()
         self.shown += 1
+
+    def show_beside(self, put: Callable[[int], bool]) -> bool:
+        if not put(self.handle):
+            return False
+        self.shown += 1
+        return True
 
     def step_back(self) -> None:
         self.stepped_back += 1

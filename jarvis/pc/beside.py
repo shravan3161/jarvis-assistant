@@ -10,13 +10,14 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal
 
 from jarvis.matching import plain, windows_of_program, windows_with_title
+from jarvis.pc.base import WindowInfo
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection
     from pathlib import Path
 
     from jarvis.cancel import CancelToken
-    from jarvis.pc.base import Pc, WindowInfo
+    from jarvis.pc.base import Pc
 
 # How the title of a browser's window ends, behind that of the page in front. A web app that is installed has no such end.
 BROWSERS = {
@@ -117,6 +118,11 @@ def of_app(name: str, before: Collection[int] = ()) -> Find:
 
 def with_handle(handle: int) -> Find:
     return lambda windows, is_over: [window for window in windows if window.handle == handle]
+
+
+def of_jarvis(handle: int) -> Find:
+    """A window of Jarvis's own, such as its browser. Those aren't among the windows that are looked through."""
+    return lambda windows, is_over: [WindowInfo(handle, "", "", "")]
 
 
 def opened_since(before: list[WindowInfo], is_it: Callable[[WindowInfo], bool]) -> Find:

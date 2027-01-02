@@ -15,7 +15,7 @@ WhatsApp doesn't officially support being used by a program. It is there for the
 ## 2. Files
 | Where | What it does |
 |---|---|
-| `jarvis\browser\window.py` | One window: a form with a WebView2 on the thread of the main window, made only when it is needed. Both share the folder `data\browser` and with it the sign-ins; language en-US. It works out of sight, without a button in the taskbar, until there is something to see. For WhatsApp that is only the code for the phone, or when the owner asks to see it |
+| `jarvis\browser\window.py` | One window: a form with a WebView2 on the thread of the main window, made only when it is needed. Both share the folder `data\browser` and with it the sign-ins; language en-US. It works out of sight, without a button in the taskbar, until there is something to see. WhatsApp stands beside Jarvis before anything is done in it, at the left with 70 percent of the screen, and stays there afterwards. With "Open apps beside Jarvis" switched off it comes up only for the code for the phone, or when the owner asks to see it |
 | `wire.py`, `page.py`, `page.js` | The protocol of the browser's developer tools without an open port, and one page: what can be used on it, its text, clicking, typing, keys, choosing, files, dialogs, new windows |
 | `downloads.py`, `browser.py` | Files into Downloads under their real names; the two windows with their pages, and the lock for one piece of work at a time. A minute after the last work Edge gives back the memory that it can do without. After ten more minutes the working window closes, unless the owner has it in front of them, a file is still coming, or a message still waits for a connection |
 | `hand.py`, `steps.py`, `worker.py`, `prompts.py` | The browser as another hand of the loop in `jarvis\hands`, with the same rules and cards. More than there: go to an address, go back, read the page, attach a file, download |
@@ -63,7 +63,7 @@ def read_whatsapp(chat: str="", count: int=15, show: bool=False) -> str:
     Args:
         chat: The name as the owner said it, or a phone number.
         count: How many messages.
-        show: Bring WhatsApp to the front. Only when the owner asks to see or open WhatsApp itself; otherwise it stays hidden.
+        show: Bring WhatsApp to the front. Only when the owner asks to see or open WhatsApp itself.
     """
 
 def get_whatsapp_file(

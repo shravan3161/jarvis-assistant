@@ -53,6 +53,11 @@ class Window(Protocol):
         """In front of everything, without taking the keyboard from what the owner is typing in."""
         ...
 
+    def show_beside(self, put: Callable[[int], bool]) -> bool:
+        """Lets the owner watch, beside Jarvis, and returns when it stands still. put: does that with this handle. False:
+        it doesn't stand there, and nothing covers Jarvis."""
+        ...
+
     def step_back(self) -> None:
         """The owner has done their part in it, so it goes out of sight again, and works on there."""
         ...

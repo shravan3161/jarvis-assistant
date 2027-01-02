@@ -113,6 +113,8 @@ class WhatsAppPage:
         self.has_sent = False
         # Whether the window was brought up for the code that the phone has to scan.
         self.shows_code = False
+        # Whether the window stands beside Jarvis, where the owner sees all that is done in it.
+        self.is_beside = False
 
     # Being there
 

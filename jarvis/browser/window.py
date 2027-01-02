@@ -37,6 +37,7 @@ TITLE = "Jarvis's browser"
 # On a PC that is short of memory, the first start of the day takes more than half a minute.
 START_SECONDS = 90.0
 END_SECONDS = 5.0
+APPEAR_SECONDS = 5.0
 MOST_DEATHS, DEATHS_WITHIN = 4, 600.0
 LANGUAGE = "en-US"
 # A page goes on as if it could be seen when something covers it. Jarvis works in it while the owner does other things.
@@ -220,6 +221,29 @@ class BrowserWindow:
         if self.is_open and not self._is_hidden:
             self._post(self._come_to_front)
             self._beside(self.handle)
+
+    def show_beside(self, put: Callable[[int], bool]) -> bool:
+        """Lets the owner watch, and returns when it stands still: a page that changes its size isn't clicked in.
+
+        put: puts the window with this handle beside Jarvis, and says whether that has worked. If not, a window that was
+        out of sight goes back there, and nothing covers Jarvis.
+        """
+        if not self.is_open or self._is_hidden:
+            return False
+        was_away, has_appeared, is_there = self._is_away, threading.Event(), False
+
+        def appear() -> None:
+            self._appear()
+            has_appeared.set()
+
+        self._post(appear)
+        try:
+            is_there = has_appeared.wait(APPEAR_SECONDS) and put(self.handle)
+        finally:
+            # Also when the owner says stop just then.
+            if was_away and not is_there:
+                self.step_back()
+        return is_there
 
     def step_back(self) -> None:
         """The owner has done their part in it, so it goes out of sight again, and works on there."""
@@ -467,18 +491,28 @@ class BrowserWindow:
         self._was_in_front = not self._is_away
         self._use_memory(is_little=False)
 
-    def _come_to_front(self) -> None:
+    def _appear(self) -> None:
+        """A window like any other again, but still where no screen is. So it is seen only once it stands in its place."""
         if not self._form:
             return
         self._was_in_front = True
-        user, handle = _user32(), self.handle
         if self._is_away:
+            user, handle = _user32(), self.handle
             # The taskbar notices another style only when the window appears.
             user.ShowWindow(handle, SW_HIDE)
             _keep_out_of_the_way(handle, False)
+            self._is_away = False
+            user.ShowWindow(handle, SW_SHOWNOACTIVATE)
+
+    def _come_to_front(self) -> None:
+        if not self._form:
+            return
+        was_away = self._is_away
+        self._appear()
+        user, handle = _user32(), self.handle
+        if was_away:
             spot = self._spot
             user.SetWindowPos(handle, None, spot.X, spot.Y, spot.Width, spot.Height, NO_ORDER)
-            self._is_away = False
         if user.IsIconic(handle) or not user.IsWindowVisible(handle):
             user.ShowWindow(handle, SW_SHOWNOACTIVATE)
         # Only a window above all others may pass the one in front. It stays there when it is a normal one again.
@@ -500,7 +534,9 @@ class BrowserWindow:
         if self._is_away or not self._form:
             return
         user, handle = _user32(), self.handle
-        self._spot = self._bounds()
+        bounds = self._bounds()
+        if bounds.X != FAR_AWAY:
+            self._spot = bounds
         self._was_in_front, self._is_away = False, True
         # Minimised for a moment, it gives the keyboard to the window that the owner had before.
         if user.GetForegroundWindow() == handle:

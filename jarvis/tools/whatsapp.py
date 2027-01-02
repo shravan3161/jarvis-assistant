@@ -145,7 +145,7 @@ def tools(s: Services) -> list[Any]:
         Args:
             chat: The name as the owner said it, or a phone number.
             count: How many messages.
-            show: Bring WhatsApp to the front. Only when the owner asks to see or open WhatsApp itself; otherwise it stays hidden.
+            show: Bring WhatsApp to the front. Only when the owner asks to see or open WhatsApp itself.
         """
         return _read(s, chat, count, show)
 
@@ -300,7 +300,7 @@ def _read(s: Services, chat: str, count: int, show: bool) -> str:
             log.event("whatsapp", missing=str(missing))
             return s.web.browse("", READ_TASK.format(name=chat, count=count) if chat.strip() else NEWS_TASK, s, show)
         finally:
-            if show:
+            if show and not there.is_beside:
                 s.web.browser.window.show()
     return untrusted(f"WhatsApp chat with {name}", _written_down(found) if found else EMPTY)
 

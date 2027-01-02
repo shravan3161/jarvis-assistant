@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import threading
 import time
+from contextlib import nullcontext
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -14,7 +15,8 @@ from jarvis.cancel import Cancelled, CancelToken
 from jarvis.desk.desk import Desk
 from jarvis.pc import beside
 from jarvis.pc.base import WindowInfo
-from jarvis.pc.beside import has_tabs, of_app, open_beside_jarvis, opened_since, present_beside_jarvis, shows_file, with_handle
+from jarvis.pc.beside import has_tabs, of_app, of_jarvis, open_beside_jarvis, opened_since, present_beside_jarvis, shows_file, with_handle
+from jarvis.whatsapp import work
 
 MAIL = WindowInfo(1, "Inbox - Google Chrome", "chrome.exe", "Google Chrome")
 DRAFT = WindowInfo(1, "Compose - Google Chrome", "chrome.exe", "Google Chrome")
@@ -90,6 +92,52 @@ def test_use_app_leaves_the_keyboard_alone() -> None:
     assert present_beside_jarvis(pc, lambda _: True, CancelToken(), with_handle(4), 0, takes_keyboard=False).how == "beside"
     assert present_beside_jarvis(pc, lambda _: False, CancelToken(), with_handle(4), 0, takes_keyboard=False).how == "behind"
     assert pc.fronted == []
+
+
+def test_a_window_of_jarvis_itself() -> None:
+    """It isn't among the windows of the PC."""
+    pc: Any = FakePc(WORD)
+    moved: list[int] = []
+    shown = present_beside_jarvis(pc, lambda handle: moved.append(handle) or True, CancelToken(), of_jarvis(9), 0, takes_keyboard=False)
+    assert shown.how == "beside" and moved == [9] and pc.fronted == []
+
+
+@pytest.mark.parametrize(("splits", "moves", "signed_in", "expected"), [
+    (True, True, True, ["go", "beside", "ready"]),
+    (True, True, False, ["go", "beside", "ready"]),
+    (True, False, True, ["go", "ready"]),
+    (True, False, False, ["go", "show", "ready", "step back"]),
+    (False, True, True, ["go", "ready"]),
+    (False, True, False, ["go", "show", "ready", "step back"]),
+])
+def test_whatsapp_stands_there_before_anything_is_done(
+    monkeypatch: pytest.MonkeyPatch, splits: bool, moves: bool, signed_in: bool, expected: list[str]
+) -> None:
+    done: list[str] = []
+    states = iter(["ready"] if signed_in else ["code", "ready"])
+
+    def state() -> str:
+        now = next(states)
+        if now == "ready":
+            done.append("ready")
+        return now
+
+    def show_beside(put: Any) -> bool:
+        return put(7) and not done.append("beside")
+
+    page = SimpleNamespace(is_there=False, go=lambda digits: done.append("go"), state=state, shows_code=False, is_beside=False)
+    monkeypatch.setattr(work, "WhatsAppPage", lambda *_: page)
+    monkeypatch.setattr(work, "LOOK_EVERY", 0.01)
+    window = SimpleNamespace(
+        is_shown=False, show=lambda: done.append("show"), step_back=lambda: done.append("step back"), show_beside=show_beside
+    )
+    services: Any = SimpleNamespace(
+        web=SimpleNamespace(browser=SimpleNamespace(work=lambda token: nullcontext(), window=window)),
+        desk=SimpleNamespace(split_screen=(lambda handle: moves) if splits else None),
+        pc=FakePc(), token=CancelToken(), emit=lambda event: None, tell=lambda line: None,
+    )
+    with work.at_work(services):
+        assert done == expected
 
 
 def test_an_owner_who_makes_jarvis_large() -> None:

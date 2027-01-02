@@ -15,6 +15,7 @@ from jarvis.browser.wire import WireProblem
 from jarvis.errors import ToolFailed
 from jarvis.language import has_devanagari
 from jarvis.lines import Line
+from jarvis.pc.beside import of_jarvis, present_beside_jarvis
 from jarvis.safety.untrusted import untrusted
 from jarvis.whatsapp.names import (
     Pick,
@@ -32,6 +33,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterator, Sequence
 
     from jarvis.cancel import CancelToken
+    from jarvis.pc.beside import Share
     from jarvis.tools.registry import Services
 
 # WhatsApp itself needs that long on a PC that is short of memory.
@@ -109,11 +111,14 @@ def at_work(s: Services, digits: str = "") -> Iterator[WhatsAppPage]:
     try:
         with s.web.browser.work(s.token) as page:
             there = WhatsAppPage(page, s.token)
-            if not there.is_there and s.web.browser.window.is_shown:
+            share = s.desk.split_screen if s.desk else None
+            if not there.is_there and not share and s.web.browser.window.is_shown:
                 # Another page stood there, which goes now. The chats needn't come up in its place.
                 s.web.browser.window.step_back()
             if digits or not there.is_there:
                 there.go(digits)
+            there.is_beside = bool(share) and _stand_beside(s, share)
+            s.token.check()
             if _become_ready(there, s, bool(digits)) and digits:
                 there.go(digits)
                 _become_ready(there, s, True)
@@ -127,6 +132,16 @@ def at_work(s: Services, digits: str = "") -> Iterator[WhatsAppPage]:
     except WireProblem as problem:
         s.token.check()
         raise ToolFailed(CLOSED if problem.kind == "gone" else SILENT) from problem
+
+
+def _stand_beside(s: Services, share: Share) -> bool:
+    """WhatsApp at the left and Jarvis at the right, so that the owner can watch. It stays there after the work."""
+
+    def put(handle: int) -> bool:
+        shown = present_beside_jarvis(s.pc, share, s.token, of_jarvis(handle), 0, takes_keyboard=False)
+        return shown.how == "beside"
+
+    return s.web.browser.window.show_beside(put)
 
 
 def find(there: WhatsAppPage, name: str, said: Sequence[str] = ()) -> Found:
@@ -217,7 +232,8 @@ def _become_ready(there: WhatsAppPage, s: Services, is_for_number: bool) -> bool
     try:
         return _wait_until_ready(there, s, is_for_number)
     finally:
-        # The window is there for the code alone, also when nobody has scanned it or the owner has said stop.
+        # Unless it stands beside Jarvis, the window is there for the code alone, also when nobody has scanned it or the
+        # owner has said stop.
         if there.shows_code:
             there.shows_code = False
             s.web.browser.window.step_back()
@@ -242,8 +258,9 @@ def _wait_until_ready(there: WhatsAppPage, s: Services, is_for_number: bool) -> 
             has_asked, until = True, time.monotonic() + SIGN_IN_SECONDS
             log.event("whatsapp", state="needs the phone")
             s.emit({"type": "whatsapp", "signed_in": False})
-            there.shows_code = True
-            s.web.browser.window.show()
+            if not there.is_beside:
+                there.shows_code = True
+                s.web.browser.window.show()
             s.emit({"type": "hint", "text": SIGN_IN_HINT})
             s.tell(SIGN_IN)
         if state == "loading" and has_asked and not is_scanned:
