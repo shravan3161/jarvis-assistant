@@ -5,7 +5,7 @@ from __future__ import annotations
 import importlib.util
 import re
 from contextlib import suppress
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar
 
@@ -32,6 +32,9 @@ DURATION = re.compile(r"^  Duration: (\d+):(\d\d):(\d\d(?:\.\d+)?)", re.MULTILIN
 SIZE = re.compile(r"\b(\d{2,5})x(\d{2,5})\b")
 SHAPE_OF_DOTS = re.compile(r"\[SAR (\d+):(\d+) ")
 RATE = re.compile(r"([\d.]+)(k?) (?:fps|tbr)\b")
+CODEC = re.compile(r"\w+")
+FIRST_PACKET = re.compile(r"^0,\s*-?\d+,\s*(-?\d+),", re.MULTILINE)
+TIME_BASE = re.compile(r"^#tb 0: (\d+)/(\d+)", re.MULTILINE)
 TURNED = re.compile(r"rotation of (-?[\d.]+) degrees")
 HDR = ("arib-std-b67", "smpte2084")
 USUAL_RATE, HIGHEST_RATE = 30.0, 60.0
@@ -57,6 +60,8 @@ class Media:
     rate: float = 0.0
     has_sound: bool = False
     is_hdr: bool = False
+    # How the picture and the sound are written, such as h264 and aac
+    codecs: tuple[str, ...] = field(default=(), compare=False)
 
     @property
     def has_picture(self) -> bool:
@@ -85,6 +90,13 @@ class Ffmpeg:
         if found.seconds < SHORTEST_VIDEO:
             raise ToolFailed(NOT_A_VIDEO.format(name=path.name))
         return found
+
+    def lead(self, path: Path, start: float) -> float | None:
+        """How many seconds before this moment the last whole picture is. Only there can a copy begin. None: unknown."""
+        args = ["-ss", f"{start:.3f}", "-i", str(path), "-map", "0:v:0", "-c", "copy", "-frames:v", "1"]
+        told = self.run([*args, "-avoid_negative_ts", "disabled", "-f", "framecrc", "-"], path.parent, LOOK_SECONDS).out
+        base, first = TIME_BASE.search(told), FIRST_PACKET.search(told)
+        return max(-int(first[1]) * int(base[1]) / int(base[2]), 0.0) if base and first else None
 
     def make_video(self, args: list[str], codec: Codec, folder: Path, hear: Callable[[float], None]) -> None:
         """With the graphics chip if it can, which leaves the processor to the owner, and otherwise without it."""
@@ -174,6 +186,7 @@ def read_about(path: Path, told: str) -> Media:
     length = DURATION.search(told)
     seconds = int(length[1]) * 3600 + int(length[2]) * 60 + float(length[3]) if length else 0.0
     streams = list(STREAM.finditer(told))
+    sounds = [CODEC.match(one[2])[0] for one in streams if one[1] == "Audio" and CODEC.match(one[2])]
     has_sound = any(one[1] == "Audio" for one in streams)
     for place, one in enumerate(streams):
         size = SIZE.search(one[2])
@@ -190,5 +203,6 @@ def read_about(path: Path, told: str) -> Media:
         rate = RATE.search(one[2])
         frames = float(rate[1]) * (1000 if rate[2] else 1) if rate else USUAL_RATE
         frames = frames if 1 <= frames <= HIGHEST_RATE else min(max(frames, 1.0), HIGHEST_RATE)
-        return Media(path, seconds, width, height, frames, has_sound, any(kind in one[2] for kind in HDR))
-    return Media(path, seconds, has_sound=has_sound)
+        codecs = (one[2].split()[0].rstrip(","), *sounds[:1])
+        return Media(path, seconds, width, height, frames, has_sound, any(kind in one[2] for kind in HDR), codecs)
+    return Media(path, seconds, has_sound=has_sound, codecs=tuple(sounds[:1]))

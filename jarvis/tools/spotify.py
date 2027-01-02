@@ -30,6 +30,14 @@ LONGEST_NAME = 200
 FIRST_SECONDS, RESULT_SECONDS = 3.0, 6.0
 STARTS_SECONDS = 4.0
 LOOK_EVERY = 0.2
+# Windows can go on naming the song from before for a while.
+CHANGES_SECONDS = 8.0
+# Behind its title a song can have more, and still be the one that was meant: "(feat. ...)", "(From ...)", "- Remastered".
+MORE = {"feat", "ft", "featuring", "with", "from", "remaster", "remastered", "explicit", "original", "single", "album"}
+OTHERS = {
+    "remix", "mix", "live", "karaoke", "cover", "instrumental", "acoustic", "slowed", "reverb", "lofi", "lo", "sped",
+    "nightcore", "tribute", "mashup", "edit", "demo", "session", "sessions",
+}
 
 NOT_THERE = "Spotify isn't installed on this PC. Its web page is https://open.spotify.com/search."
 NO_WINDOW = "Started Spotify with the search for it, but its window hasn't appeared yet."
@@ -42,6 +50,10 @@ NOT_PRESSED = "The search for it is open in Spotify, but pressing play didn't wo
 PLAYS = "Spotify is playing it now."
 PLAYED_ALREADY = "Spotify was playing it already."
 UNSURE = "Pressed play for it in Spotify, but Windows doesn't say that it is playing. It may have started all the same."
+STILL_BEFORE = (
+    "Pressed play for it in Spotify, but after {seconds:g} seconds Windows still names what played before. Look with "
+    "now_playing before you do anything else:"
+)
 PLAYS_OTHER = "Pressed play for it in Spotify, but Windows says that this is playing, which can be an advertisement:"
 
 
@@ -92,44 +104,77 @@ def _open(s: Services, link: str) -> None:
 
 def _press_play(s: Services, steps: Steps, link: str, song: str, artist: str) -> str:
     def wanted(controls: Iterable[Control]) -> Control | None:
-        return button_for(controls, song, artist)
+        return button_for(controls, song, artist, is_sure=True)
 
     began = time.monotonic()
     button = steps.find(wanted, FIRST_SECONDS, LOOK_EVERY)
     if button is None:
         s.pc.open_in_windows(link)
         button = steps.find(wanted, RESULT_SECONDS, LOOK_EVERY)
-    log.event("spotify", part="found", kind=button.kind if button else "none", seconds=time.monotonic() - began)
+    is_sure = button is not None
+    if button is None:
+        # All results are there by now, so what comes closest may be taken.
+        button = steps.find(lambda controls: button_for(controls, song, artist), 0, LOOK_EVERY)
+    log.event("spotify", part="found", kind=button.kind if button else "none", sure=is_sure, seconds=time.monotonic() - began)
     if button is None:
         raise ToolFailed(NOT_FOUND)
     if plain(button.name).startswith("pause"):
         return PLAYED_ALREADY
     call = {"id": f"play-{uuid.uuid4().hex}", "name": "press"}
+    before = _playing(s)
     # Windows says what is playing, so the window needn't be read again.
     steps.is_last = True
     said, works = steps.run(call | {"input": {"number": button.number, "does": "open", "shows": []}})
     if not works:
         raise ToolFailed(NOT_PRESSED.format(why=said))
-    return _what_plays(s, song)
+    return _what_plays(s, song, before)
 
 
-def button_for(controls: Iterable[Control], song: str, artist: str) -> Control | None:
-    """The one called "Play {song} by {artist}", or "Pause ..." if it is playing. Of several, the one that says least
-    besides, because the others are remixes and live versions.
+def button_for(controls: Iterable[Control], song: str, artist: str, is_sure: bool = False) -> Control | None:
+    """The one called "Play {song} by {artist}", or "Pause ..." if it is playing. is_sure: only if its title is just that
+    of the song. Otherwise the one that comes closest counts as well, such as a live version or a playlist.
 
-    The row of a song can have the same name as the button in it, but pressing the row only selects it. So the button in
-    the row is taken, whatever it is called besides "Play"."""
+    Of several that fit equally well it is the first, because Spotify puts the likeliest at the top. The row of a song can
+    have the same name as the button in it, but pressing the row only selects it. So the button in the row is taken,
+    whatever it is called besides "Play"."""
     controls = list(controls)
-    names = {*plain(song).split(), *plain(artist).split()}
     found = []
     for control in controls:
         does, *words = plain(control.name).split() or [""]
-        if does in ("play", "pause") and names <= set(words) and "press" in control.can:
-            found.append((len(words), control))
+        if does in ("play", "pause") and "press" in control.can and (fit := _fit(words, song, artist)):
+            found.append((fit, control))
+    if is_sure:
+        found = [each for each in found if each[0][0] < CLOSE]
     if not found:
         return None
-    best = min(found, key=lambda each: (each[0], each[1].kind != "button"))[1]
-    return best if best.kind == "button" else _button_in(best, controls) or best
+    best = min(found, key=lambda each: each[0])[1]
+    if best.kind == "button":
+        return best
+    same = (one for _, one in found if one.kind == "button" and plain(one.name) == plain(best.name))
+    return _button_in(best, controls) or next(same, best)
+
+
+# How well a name fits: just the title, the title with something harmless behind it, another version, something else.
+JUST, WITH_MORE, CLOSE, ANYTHING = range(4)
+
+
+def _fit(words: list[str], song: str, artist: str) -> tuple[int, int] | None:
+    """words: a name without the "Play" in front of it. The smaller the result, the better. None: it isn't this song.
+
+    Only songs are called "{title} by {artists}". A playlist can have the song and the artist in its name too, and begin
+    with quite another song."""
+    title, artists = plain(song).split(), {*plain(artist).split()} - {"feat", "ft", "featuring", "and"}
+    if not {*title, *artists} <= set(words):
+        return None
+    place = len(words) - 1 - words[::-1].index("by") if "by" in words else 0
+    name, by = words[:place], set(words[place + 1 :])
+    if not place or not set(title) <= set(name) or not artists <= by | set(name):
+        return ANYTHING, len(words)
+    more = name[len(title) :]
+    if name == title:
+        return JUST, 0
+    is_harmless = name[: len(title)] == title and (more[0] in MORE or more[0].isdigit()) and not OTHERS & set(more)
+    return (WITH_MORE if is_harmless else CLOSE), len(more)
 
 
 def _button_in(row: Control, controls: list[Control]) -> Control | None:
@@ -142,25 +187,35 @@ def _button_in(row: Control, controls: list[Control]) -> Control | None:
     return None
 
 
-def _what_plays(s: Services, song: str) -> str:
-    """Asks Windows, until it names the song or the time is up."""
+def _playing(s: Services) -> dict[str, Any] | None:
+    """What Windows says is playing. None: it doesn't say."""
     if s.desk is None:
-        return UNSURE
-    until = time.monotonic() + STARTS_SECONDS
+        return None
+    try:
+        return s.desk.playing()
+    except Cancelled:
+        raise
+    except Exception:
+        # The song may be playing all the same.
+        log.error("playing")
+        return None
+
+
+def _what_plays(s: Services, song: str, before: dict[str, Any] | None) -> str:
+    """Asks Windows, until it names the song or the time is up. before: what played when play was pressed."""
+    began = time.monotonic()
     names = set(plain(song).split())
     while True:
         s.token.check()
-        try:
-            now = s.desk.playing()
-        except Cancelled:
-            raise
-        except Exception:
-            # The song may be playing all the same.
-            log.error("playing")
+        now = _playing(s)
+        if now is None:
             return UNSURE
         if now["on"] and names <= set(plain(now["title"]).split()):
             return f"{PLAYS}\n{_told(now)}"
-        if time.monotonic() >= until:
+        is_before = bool(now["on"] and before and before["on"] and now["title"] == before["title"])
+        if time.monotonic() - began >= (CHANGES_SECONDS if is_before else STARTS_SECONDS):
+            if is_before:
+                return f"{STILL_BEFORE.format(seconds=CHANGES_SECONDS)}\n{_told(now)}"
             return f"{PLAYS_OTHER}\n{_told(now)}" if now["on"] and now["title"] else UNSURE
         s.token.wait(LOOK_EVERY)
 

@@ -39,6 +39,10 @@ FADE_SECONDS = 1.0
 MUSIC_UNDER, MUSIC_ALONE = 25, 100
 MUSIC_FADE = 2.0
 SUBTITLES = "text.ass"
+# What can go into the new file as it is, and then plays everywhere that the original did
+COPIED_PICTURES, COPIED_SOUNDS = ("h264", "hevc"), ("aac", "mp3")
+# A copy can only begin with a whole picture, and that may be a little before the moment that was asked for.
+MOST_LEAD, LEAD_SHARE = 3.0, 0.1
 # From high dynamic range, which phones film in, to what every screen shows. Without it the colours would be pale.
 TO_USUAL_COLOURS = (
     "zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv"
@@ -90,6 +94,29 @@ class Recipe:
     # Bits for a second of the picture, or 0 for as many as good quality needs
     bits: int = 0
     files: dict[str, str] = field(default_factory=dict)
+
+
+def is_plain_cut(parts: list[Part], wishes: Wishes) -> bool:
+    """Whether one piece of one video is all that is wanted, and it can be copied without writing it anew."""
+    if len(parts) != 1 or wishes != Wishes() or not parts[0].media.has_picture:
+        return False
+    picture, *sound = parts[0].media.codecs or ("",)
+    return picture in COPIED_PICTURES and all(one in COPIED_SOUNDS for one in sound)
+
+
+def is_near_enough(lead: float, part: Part) -> bool:
+    return lead <= min(MOST_LEAD, part.seconds * LEAD_SHARE)
+
+
+def copying(part: Part) -> list[str]:
+    """What ffmpeg is told for a copy. Everything is moved to begin at 0. Otherwise the file would only note where to
+    begin, and Windows' own player doesn't heed that: it shows what was cut off."""
+    tag = ["-tag:v", "hvc1"] if part.media.codecs[0] == "hevc" else []
+    return [
+        "-ss", f"{part.start:.3f}", "-t", f"{part.seconds:.3f}", "-i", str(part.media.path),
+        "-map", "0:v:0", "-map", "0:a:0?", "-c", "copy", *tag,
+        "-avoid_negative_ts", "make_zero", "-movflags", "+faststart",
+    ]
 
 
 def plan(parts: list[Part], wishes: Wishes) -> Recipe:

@@ -1269,6 +1269,42 @@ def test_the_button_in_the_row_of_a_song_is_pressed(music: HandsBench) -> None:
     assert spotify.button_for(alone, "Knife Prty", "Deftones") == alone[0], "the button behind it belongs to something else"
 
 
+@pytest.mark.parametrize("names, song, artist, place, is_sure", [
+    (["Closer - The Chainsmokers", "Closer by The Chainsmokers, Halsey"], "Closer", "The Chainsmokers", 1, True),
+    (["Closer by The Chainsmokers, Halsey", "Closer by Tegan"], "Closer", "", 0, True),
+    (["Closer (Remix) by The Chainsmokers", "Closer (feat. Halsey) by The Chainsmokers"], "Closer", "The Chainsmokers ft. Halsey", 1, True),
+    (["Closer to the Edge by Thirty Seconds to Mars", "Closer by Ne-Yo"], "Closer", "", 1, True),
+    (["Kesariya (From \"Brahmastra\") by Pritam, Arijit Singh"], "Kesariya", "Arijit Singh", 0, True),
+    (["Stand by Me by Ben E. King"], "Stand by Me", "Ben E. King", 0, True),
+    (["Bye Bye by Mariah Carey"], "Bye Bye Bye", "", 0, False),
+    (["Closer (Live) by The Chainsmokers"], "Closer", "The Chainsmokers", 0, False),
+    (["Closer - The Chainsmokers, Shape of You"], "Closer", "The Chainsmokers", 0, False),
+])
+def test_the_song_that_was_meant_is_chosen(names: list[str], song: str, artist: str, place: int, is_sure: bool) -> None:
+    """A playlist with the song in its name has fewer words than the song with all its artists, and begins with something else."""
+    controls = [replace(control("button", f"Play {name}"), number=number) for number, name in enumerate(names, 1)]
+    assert spotify.button_for(controls, song, artist) == controls[place]
+    assert spotify.button_for(controls, song, artist, is_sure=True) == (controls[place] if is_sure else None)
+
+
+def test_a_playlist_that_is_there_first_is_not_taken(music: HandsBench) -> None:
+    window = music.hand.open_windows[0]
+    window.add(control("button", "Play Knife Prty Deftones"))
+    threading.Timer(0.2, lambda: window.add(control("button", "Play Knife Prty by Deftones"))).start()
+    assert said(music.bench.run("play_on_spotify", song="Knife Prty", artist="Deftones")).startswith(spotify.PLAYS)
+    assert music.hand.steps == [("press", "Play Knife Prty by Deftones")]
+
+
+def test_windows_still_names_the_song_from_before(music: HandsBench, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(spotify, "CHANGES_SECONDS", 0.5)
+    before = {"on": True, "title": "Shape of You", "artist": "Ed Sheeran"}
+    music.bench.services = replace(music.bench.services, desk=SimpleNamespace(split_screen=None, split_screen_again=None, playing=lambda: dict(before)))
+    music.bench.toolbox = ToolBox(music.bench.services)
+    music.hand.open_windows[0].add(control("button", "Play Knife Prty by Deftones"))
+    told = said(music.bench.run("play_on_spotify", song="Knife Prty", artist="Deftones"))
+    assert "still names what played before" in told and "Shape of You" in told
+
+
 def test_the_window_is_not_read_again_after_play(music: HandsBench) -> None:
     music.hand.open_windows[0].add(control("button", "Play Knife Prty by Deftones"))
     assert music.bench.run("play_on_spotify", song="Knife Prty", artist="Deftones").status == "done"

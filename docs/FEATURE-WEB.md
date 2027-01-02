@@ -49,7 +49,7 @@ def use_browser(task: str, address: str="") -> str:
     """
 
 def send_whatsapp(to: str, text: str="", file: str="") -> str:
-    """Send a WhatsApp message, a file, or both to one person, group or phone number, all by yourself. If the owner has said the words, give exactly those, in their language, without adding, correcting or translating anything: for "tell Rahul that I'm late" the text is "I'm late". Then it goes out at once. In every other case they are asked first. One call for each recipient. If the result isn't clear, never send the same again.
+    """Send a WhatsApp message, a file, or both to one person, group or phone number, all by yourself. Use it for every WhatsApp message, also when the owner speaks of the WhatsApp app, and open nothing before it. If the owner has said the words, give exactly those, in their language, without adding, correcting or translating anything: for "tell Rahul that I'm late" the text is "I'm late". Then it goes out at once. In every other case they are asked first. One call for each recipient. If the result isn't clear, never send the same again.
 
     Args:
         to: The name as the owner said it, such as "Rahul" or "mom", or a phone number with its country code.
@@ -120,6 +120,7 @@ def edit_video(
     texts: list[Text]=[],
     fade: Literal["no", "in", "out", "both"]="no",
     make: Literal["video", "mp3", "gif", "picture"]="video",
+    exact: bool = False,
 ) -> str:
     """Change a video or a sound file on this PC: cut, join, speed, sound, music, shape, text and more, all in one call. The original stays as it is. The result is a new file beside it, which opens by itself.
 
@@ -141,6 +142,7 @@ def edit_video(
         texts: What is written on it, in any language. start and end are times of the finished video; empty is from its beginning and to its end.
         fade: In from black, out to black, or both, and the sound with it.
         make: mp3 is only the sound, gif a short moving picture, picture a still of the moment in keep.
+        exact: A plain cut takes a second or two and can begin up to 3 seconds early. true makes it begin at the very moment, which takes much longer. Only when the owner asks for that.
     """
 
 def edit_picture(

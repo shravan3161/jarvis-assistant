@@ -20,7 +20,7 @@ from jarvis.media.captions import Caption as Written
 from jarvis.media.ffmpeg import Codec, Ffmpeg, MakeFailed
 from jarvis.media.picture import KINDS, Changes, area_of, change
 from jarvis.media.times import clock, seconds_of, what_stays
-from jarvis.media.video import Part, Wishes, plan
+from jarvis.media.video import Part, Wishes, copying, is_near_enough, is_plain_cut, plan
 from jarvis.pc.child import work_folder
 from jarvis.safety.files import judge_make, judge_open, judge_read, resolve
 from jarvis.safety.levels import ALLOWED, Level
@@ -83,6 +83,12 @@ SOUND = ["-c:a", "aac", "-b:a", "160k"]
 SMALL_SOUND = ["-c:a", "aac", "-b:a", "96k"]
 # Nothing about where and with which phone it was filmed goes into the new file.
 BARE = ["-map_metadata", "-1", "-map_chapters", "-1"]
+# A copy takes the notes beside the picture and the sound along as well, if nobody says otherwise.
+BARE_COPY = [*BARE, "-map_metadata:s", "-1"]
+# A copy that is longer or shorter than it should be by more than this has gone wrong.
+COPY_IS_OFF = 0.5
+# Less than this nobody notices.
+SEEN_LEAD = 0.2
 
 NO_PICTURE = "{name} is a sound file. Only its length, speed and loudness can be changed, or music put under it."
 NO_SOUND = "{name} has no sound, so there is none to take out."
@@ -94,6 +100,10 @@ LONG_GIF = f"A moving picture can be {LONGEST_GIF:g} seconds long at most. Keep 
 NEVER_SEEN = 'The text "{text}" would never be seen: the new video is only {length} long. Its times are those of that.'
 NOTHING_TO_DO = "Nothing was asked to be changed."
 MADE = "Made {path} ({about}){opened}. The original is as it was."
+BEGINS_EARLY = (
+    " It was cut without loss, which can only begin at certain pictures, so it begins {lead:.1f} s before the moment that "
+    "was asked for. Tell the owner so in a few words. If they want it to the very moment, call this again for the original with exact."
+)
 GOES_ON = (
     "This is a long one and still being made. It goes on by itself: the new file, with (edited) in its name, comes "
     "next to the original and opens when it is ready, and the owner is told then. Don't call this again for it. "
@@ -125,6 +135,7 @@ def tools(s: Services) -> list[Any]:
         texts: list[Text] = [],
         fade: Literal["no", "in", "out", "both"] = "no",
         make: Literal["video", "mp3", "gif", "picture"] = "video",
+        exact: bool = False,
     ) -> str:
         """Change a video or a sound file on this PC: cut, join, speed, sound, music, shape, text and more, all in one call. The original stays as it is. The result is a new file beside it, which opens by itself.
 
@@ -146,6 +157,7 @@ def tools(s: Services) -> list[Any]:
             texts: What is written on it, in any language. start and end are times of the finished video; empty is from its beginning and to its end.
             fade: In from black, out to black, or both, and the sound with it.
             make: mp3 is only the sound, gif a short moving picture, picture a still of the moment in keep.
+            exact: A plain cut takes a second or two and can begin up to 3 seconds early. true makes it begin at the very moment, which takes much longer. Only when the owner asks for that.
         """
         wishes = Wishes(
             make=make,
@@ -160,7 +172,7 @@ def tools(s: Services) -> list[Any]:
             texts=tuple(_written(text) for text in texts if text["text"].strip()),
             fade=fade,
         )
-        return _edit_video(s, file, keep, remove, join, music, backwards, wishes)
+        return _edit_video(s, file, keep, remove, join, music, backwards, wishes, exact)
 
     @tool
     def edit_picture(
@@ -235,6 +247,7 @@ def _edit_video(
     music: str,
     backwards: bool,
     wishes: Wishes,
+    is_exact: bool,
 ) -> str:
     if not SLOWEST <= wishes.speed <= FASTEST:
         raise ToolFailed(SPEED)
@@ -259,25 +272,34 @@ def _edit_video(
     if parts == [Part(first, 0.0, first.seconds)] and not backwards and wishes == Wishes():
         raise ToolFailed(NOTHING_TO_DO)
     s.has_acted.set()
-    made = s.studio.make(lambda token: _made(replace(s, token=token), parts, backwards, wishes), s.token, s.made)
+    can_copy = not (backwards or is_exact) and is_plain_cut(parts, wishes)
+    made = s.studio.make(
+        lambda token: _made(replace(s, token=token), parts, backwards, wishes, can_copy), s.token, s.made
+    )
     if made is None:
         s.goes_on.set()
         return GOES_ON
     return made
 
 
-def _made(s: Services, parts: list[Part], backwards: bool, wishes: Wishes) -> str:
+def _made(s: Services, parts: list[Part], backwards: bool, wishes: Wishes, can_copy: bool) -> str:
     ffmpeg, original = Ffmpeg(s.paths, s.token), parts[0].media.path
     with work_folder(s.paths) as folder, _progress(s, MAKING[wishes.make], original.name) as shown:
         before = TURNING_SHARE if backwards else 0.0
         try:
+            copied = _copied(ffmpeg, parts[0], folder) if can_copy else None
             if backwards:
                 parts = _backwards(ffmpeg, parts, folder, lambda share: shown(share * before))
             recipe = plan(parts, wishes)
             for name, text in recipe.files.items():
                 (folder / name).write_text(text, encoding="utf-8")
             seconds = max(recipe.seconds, 0.1)
-            result = _make(ffmpeg, recipe, wishes, folder, lambda done: shown(before + (1 - before) * done / seconds))
+            if copied:
+                result, lead = copied
+            else:
+                result, lead = _make(
+                    ffmpeg, recipe, wishes, folder, lambda done: shown(before + (1 - before) * done / seconds)
+                ), 0.0
         except MakeFailed as failed:
             log.event("problem", where="video", text=str(failed)[-600:])
             raise ToolFailed(failed.told()) from failed
@@ -285,9 +307,37 @@ def _made(s: Services, parts: list[Part], backwards: bool, wishes: Wishes) -> st
         made = _put_beside(s, original, result, ENDINGS[wishes.make], s.paths.videos)
     s.made.append(made)
     size = f"{recipe.width} x {recipe.height}" if recipe.width else ""
-    length = clock(recipe.seconds) if wishes.make != "picture" else ""
+    length = clock(recipe.seconds + lead) if wishes.make != "picture" else ""
     about = ", ".join(filter(None, (length, size, size_text(made.stat().st_size))))
-    return MADE.format(path=made, about=about, opened=" and opened it" if show(s, made) else "")
+    told = MADE.format(path=made, about=about, opened=" and opened it" if show(s, made) else "")
+    return told + (BEGINS_EARLY.format(lead=lead) if lead > SEEN_LEAD else "")
+
+
+def _copied(ffmpeg: Ffmpeg, part: Part, folder: Path) -> tuple[Path, float] | None:
+    """The piece as it is in the original, which takes a moment and loses nothing, and how much earlier it begins. None when that
+    can't be done well. Then it has to be written anew."""
+    result = folder / H264.result
+    try:
+        lead = ffmpeg.lead(part.media.path, part.start) if part.start else 0.0
+        if lead is None or not is_near_enough(lead, part):
+            log.event("video", way="anew", why="far" if lead is not None else "unknown")
+            return None
+        ffmpeg.make([*copying(part), *BARE_COPY, result.name], folder)
+        found = ffmpeg.look(result)
+    except MakeFailed as failed:
+        if failed.is_final:
+            raise
+        log.event("video", way="anew", why="failed")
+        return None
+    except ToolFailed:
+        log.event("video", way="anew", why="unreadable")
+        return None
+    is_whole = (found.has_picture, found.has_sound) == (True, part.media.has_sound)
+    if not is_whole or abs(found.seconds - part.seconds - lead) > COPY_IS_OFF:
+        log.event("video", way="anew", why="off")
+        return None
+    log.event("video", way="copy")
+    return result, lead
 
 
 def _check(first: Media, others: list[Media], wishes: Wishes, seconds: float) -> None:

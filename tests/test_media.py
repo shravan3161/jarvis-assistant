@@ -162,6 +162,50 @@ def test_cutting(clips: Bench) -> None:
     assert again.path.name == "wide (edited 2).mp4" and abs(again.seconds - 2) < 0.15
 
 
+@pytest.fixture
+def often(clips: Bench) -> Path:
+    """Red for two seconds, then blue, with a whole picture every half a second."""
+    file = clips.paths.videos / "often.mp4"
+    subprocess.run([str(find()), "-loglevel", "error", "-nostdin", "-f", "lavfi", "-i", "color=red:size=320x180:rate=25:duration=2", "-f", "lavfi", "-i", "color=blue:size=320x180:rate=25:duration=8",
+                    "-f", "lavfi", "-i", "sine=duration=10", "-filter_complex", "[0][1]concat=n=2[v]", "-map", "[v]", "-map", "2:a", "-c:v", "libx264", "-g", "12", "-c:a", "aac",
+                    "-metadata", "location=+28.6+77.2/", "-metadata:s:v", "handler_name=SECRET", str(file)], check=True, creationflags=subprocess.CREATE_NO_WINDOW)
+    return file
+
+
+@pytest.fixture
+def anew(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Notes when a video is written anew."""
+    done, real = [], media._make
+    monkeypatch.setattr(media, "_make", lambda *args: (done.append("anew"), real(*args))[1])
+    return done
+
+
+def test_a_plain_cut_is_copied(clips: Bench, often: Path, anew: list[str]) -> None:
+    video = edited(clips, "often.mp4", remove="first 2.2")
+    assert not anew and video.has_sound and video.codecs == ("h264", "aac") and 7.7 < video.seconds < 8.4
+    assert colour(clips, video, 0)[2] > 200, "what was cut off isn't there any more"
+    data = video.path.read_bytes()
+    assert b"+28.6" not in data and b"SECRET" not in data
+    assert abs(edited(clips, "often.mp4", keep="first 5").seconds - 5) < 0.15 and not anew
+
+
+@pytest.mark.parametrize("args", [{"exact": True}, {"speed": 2}, {"size": "480p"}, {"volume": 50}, {"fade": "in"}, {"shape": "1:1"}, {"turn": "left"}, {"looks": ["darker"]}, {"remove": "4-5"}, {"backwards": True}])
+def test_all_else_is_written_anew(clips: Bench, often: Path, anew: list[str], args: dict[str, Any]) -> None:
+    edited(clips, "often.mp4", **{"remove": "first 2.2"} | args)
+    assert anew
+
+
+def test_a_copy_that_goes_wrong_or_begins_too_early_is_written_anew(clips: Bench, often: Path, anew: list[str], monkeypatch: pytest.MonkeyPatch) -> None:
+    assert abs(edited(clips, "wide.mp4", remove="first 2").seconds - 4) < 0.15 and len(anew) == 1, "its only whole picture is the first one"
+    monkeypatch.setattr(media, "copying", lambda part: ["-i", "not there.mp4"])
+    assert abs(edited(clips, "often.mp4", remove="first 2").seconds - 8) < 0.15 and len(anew) == 2
+
+
+def test_the_owner_is_told_when_a_cut_begins_early(clips: Bench, often: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(Ffmpeg, "lead", lambda self, path, start: 0.48)
+    assert "begins 0.5 s before" in clips.text("edit_video", file=str(often), remove="first 2.48")
+
+
 def test_all_at_once(clips: Bench) -> None:
     texts = [{"text": "जन्मदिन मुबारक हो", "place": "middle", "size": "large", "colour": "yellow", "start": "", "end": "1"}]
     video = edited(clips, "wide.mp4", keep="first 4", speed=2, shape="9:16", looks=["black_and_white"], texts=texts, fade="out", volume=150, music=str(clips.paths.videos / "song.mp3"))

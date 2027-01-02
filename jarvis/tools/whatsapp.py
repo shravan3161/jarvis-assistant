@@ -129,7 +129,7 @@ SAVE_TASK = (
 def tools(s: Services) -> list[Any]:
     @tool
     def send_whatsapp(to: str, text: str = "", file: str = "") -> str:
-        """Send a WhatsApp message, a file, or both to one person, group or phone number, all by yourself. If the owner has said the words, give exactly those, in their language, without adding, correcting or translating anything: for "tell Rahul that I'm late" the text is "I'm late". Then it goes out at once. In every other case they are asked first. One call for each recipient. If the result isn't clear, never send the same again.
+        """Send a WhatsApp message, a file, or both to one person, group or phone number, all by yourself. Use it for every WhatsApp message, also when the owner speaks of the WhatsApp app, and open nothing before it. If the owner has said the words, give exactly those, in their language, without adding, correcting or translating anything: for "tell Rahul that I'm late" the text is "I'm late". Then it goes out at once. In every other case they are asked first. One call for each recipient. If the result isn't clear, never send the same again.
 
         Args:
             to: The name as the owner said it, such as "Rahul" or "mom", or a phone number with its country code.

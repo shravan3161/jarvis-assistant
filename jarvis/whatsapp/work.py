@@ -53,7 +53,8 @@ SIGN_IN_HINT = "On your phone: WhatsApp › Linked devices › Link a device. Po
 NO_BROWSER = "Jarvis's own browser isn't there right now, so WhatsApp can't be used."
 NOT_SIGNED_IN = (
     "WhatsApp isn't signed in yet: nobody has scanned the code in Jarvis's browser window within 3 minutes. Nothing "
-    "was done. When the owner is ready with their phone, call this again."
+    "was done. When the owner is ready with their phone, call this again. It is needed only once. Don't try the WhatsApp "
+    "app of this PC instead."
 )
 NOT_READY = "WhatsApp hasn't finished loading in Jarvis's browser. The PC may be slow, or the internet connection."
 REFUSES = "WhatsApp doesn't accept this browser: it asks for a newer one. An update of Microsoft Edge WebView2 helps."
