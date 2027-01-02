@@ -107,7 +107,7 @@ BUTTONS: dict[str, tuple[list[list[Any]], str]] = {
     "#stop": ([["stop"]], ""), "#ring": ([["talk"]], ""), "#send": ([["send_text", "Hello"]], ""), "#voice-name": ([["open_voice_panel"]], ""),
     "#model-name": ([["open_model_panel"]], ""), "#talks": ([["open_talks"]], ""), "#attach": ([], 'document.body.dataset.files === "asked"'),
     "#date": ([], f"pop: {day_words(TODAY)}"), "#clock": ([], "pop: Timer and reminders"), "#city": ([], "pop: Weather for"), "#sky": ([], "pop: New Delhi, partly cloudy"),
-    "#wave": ([["talk"]], ""), "#settings": ([["open_settings"]], ""), "#recent-all": ([["open_talks"]], ""), "#remind": ([], f"pop: {day_words(TODAY)}"),
+    "#orb": ([["talk"]], ""), "#settings": ([["open_settings"]], ""), "#recent-all": ([["open_talks"]], ""), "#remind": ([], f"pop: {day_words(TODAY)}"),
     "#topic": ([], "pop: News"), "#colours": ([], "pop: Colours"), "#links-edit": ([], "pop: Your links"),
     **{f"#{name}": (desk("programs", True), "pop: What is using this PC") for name in ("cpu", "ram", "fan-system")},
     "#fan-disks": (desk("windows_page", "pc"), ""), "#fan-usb": (desk("usb"), ""), "#energy": (desk("windows_page", "battery"), ""),
@@ -256,7 +256,7 @@ def test_the_calm_view_says_things_once(edge: HeadlessEdge, tmp_path: Path) -> N
     page = calm(edge, tmp_path)                                                                                           # noqa: F811
     assert text_of(page, "#brief") == "Listening ready" and not page.run('document.getElementById("word").checkVisibility()')
     send(page, state("idle") | {"hint": 'Say "Hey Jarvis", click the ring, or type below.'})
-    assert text_of(page, "#hint") == 'Say "Hey Jarvis", click the waveform, or type below.'
+    assert text_of(page, "#hint") == 'Say "Hey Jarvis", click the orb, or type below.'
     for name, words in (("listening", "Listening"), ("thinking", "Thinking"), ("speaking", "Speaking"), ("approval", "Needs your OK"), ("error", "Problem")):
         send(page, state(name))
         assert text_of(page, "#brief") == words
@@ -275,7 +275,7 @@ def test_the_buttons_of_the_calm_view(edge: HeadlessEdge, tmp_path: Path) -> Non
     click(page, "#recent-list li:last-child button")
     click(page, "#recent-all")
     assert calls(page) == [["open_talk", "b"], ["open_talks"]]
-    click(page, "#wave")
+    click(page, "#orb")
     assert calls(page) == [["talk"]]
     assert "Call the dentist" in text_of(page, "#soon")
     click(page, "#remind")

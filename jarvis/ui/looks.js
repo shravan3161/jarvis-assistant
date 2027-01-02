@@ -49,18 +49,19 @@ function recolour() {
     document.querySelector(`#tint feFunc${part}`).setAttribute("tableValues", table.map(value => value.toFixed(3)).join(" "));
   });
   showColour();
+  drawLevel();
   // Their list shows which one is chosen. Whatever else may be open has nothing to do with it.
   if (pop?.trigger === get("colours")) pop.update();
 }
 
 function changeLook(name) {
-  // The new colours run outwards from the waveform.
+  // The new colours run outwards from the orb.
   if (!Object.hasOwn(LOOKS, name) || name === look()) return;
   if (calm.matches || document.hidden || !document.startViewTransition) {
     takeLook(name);
     return;
   }
-  const core = get("wave").getBoundingClientRect();
+  const core = get("orb").getBoundingClientRect();
   root.style.setProperty("--from-x", `${core.x + core.width / 2}px`);
   root.style.setProperty("--from-y", `${core.y + core.height / 2}px`);
   root.style.viewTransitionName = "look";

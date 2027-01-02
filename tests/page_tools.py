@@ -57,7 +57,7 @@ def show(page: Page, folder: Path, look: str = "blue") -> None:
     page.run(BRIDGE)
     page.wait('document.body.dataset.ready === "1"')
     # The parts come in one after another. Only test_desk_page.py looks at that.
-    page.run('document.getAnimations().forEach(one => one.finish())')
+    page.run('document.getAnimations().filter(one => one.effect.getComputedTiming().endTime < Infinity).forEach(one => one.finish())')
 
 
 def send(page: Page, *events: dict[str, Any]) -> None:

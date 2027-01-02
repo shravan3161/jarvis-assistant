@@ -666,7 +666,9 @@ function showPlaying(event) {
   hasCome("player");
   song = event.title ? {...event, seen: performance.now()} : null;
   put("song", song ? song.title : "Nothing is playing");
-  put("artist", song ? [song.artist, song.app].filter(Boolean).join(", ") : "");
+  put("artist", song ? song.artist : "");
+  put("player", `${song?.on ? "Now playing" : "Paused"}${song?.app ? ` on ${song.app}` : ""}`);
+  showPlayer(song);
   get("player").title = song ? [song.title, song.artist, song.app].filter(Boolean).join(", ") : "";
   document.querySelector('[data-media="play_pause"] use').setAttribute("href", song?.on ? "#i-pause" : "#i-play");
   showSongTime();
@@ -907,7 +909,10 @@ function showFavourites() {
   const apps = chosen.favourites.map(({id, name}, n) => {
     // The maker's name says nothing here, and would leave no room for what does.
     const short = SHORT_NAMES[name] ?? name.replace(/^(Microsoft Office|Microsoft|Google|Adobe) (?=\S)/, "");
-    return dockItem(`Open ${name}`, short, appIcon(id), ORBITS[n], () => ask("desk", "open_app", id));
+    return dockItem(`Open ${name}`, short, appIcon(id), ORBITS[n], () => {
+      closeOverlays();
+      ask("desk", "open_app", id);
+    });
   });
   const talkTo = dockItem("Click and talk (Ctrl+Space)", "Talk", drawing("i-mic"), [[42, 6, 10, 80], [42, 6, 100, 170], [42, 6, 190, 260], [42, 6, 280, 350]], speakUp);
   talkTo.className = "talk";
@@ -942,7 +947,7 @@ const iconWatcher = new IntersectionObserver(entries => {
 });
 
 function openLauncher(tab) {
-  if (card && narrow.matches) return;
+  if (card) return;
   closePop();
   const wasClosed = get("launcher").hidden;
   launcherTab = tab;
@@ -959,7 +964,7 @@ function closeLauncher() {
   get("launcher").hidden = true;
   launcherTab = "";
   iconWatcher.disconnect();
-  get("input").focus();
+  get(get("drawer").hidden ? "input" : "drawer-title").focus();
   return true;
 }
 
@@ -980,7 +985,7 @@ function drawLauncher() {
   get("launcher-list").replaceChildren(...entries);
   const isLoading = launcherTab === "programs" && !apps;
   get("launcher-note").textContent = isLoading ? "Getting the list of your apps" : entries.length ? {
-    programs: `${entries.length} apps. The star puts one in the row below.`, folders: "", settings: "These open in Windows.",
+    programs: `${entries.length} apps. The star puts one among your favourites.`, folders: "", settings: "These open in Windows.",
   }[launcherTab] : "Nothing with that name.";
 }
 
@@ -989,7 +994,7 @@ function appRow({id, name}) {
   row.dataset.app = id;
   const button = makeButton("open", "", () => {
     ask("desk", "open_app", id);
-    closeLauncher();
+    closeOverlays();
   });
   button.append(appIcon(id), make("span", "name", name));
   button.title = name;
@@ -997,7 +1002,7 @@ function appRow({id, name}) {
   const star = makeButton("bare icon star", "", () => ask("desk", "favourite", id, !isFavourite));
   star.append(drawing("i-star"));
   star.setAttribute("aria-pressed", isFavourite);
-  star.setAttribute("aria-label", `${name} in the row below`);
+  star.setAttribute("aria-label", `${name} among your favourites`);
   row.append(button, star);
   if (!icons.has(id)) iconWatcher.observe(row);
   return row;
@@ -1006,7 +1011,7 @@ function appRow({id, name}) {
 function placeRow(name, sign, call) {
   const button = makeButton("open", "", () => {
     ask("desk", ...call);
-    closeLauncher();
+    closeOverlays();
   });
   button.append(drawing(sign), make("span", "name", name));
   const row = make("li");
@@ -1034,6 +1039,12 @@ function placePop() {
   const box = get("pop").getBoundingClientRect();
   const from = pop.trigger.getBoundingClientRect();
   const edge = 10;
+  if (!from.width) {
+    // The thing itself isn't shown, so there is no place beside it.
+    get("pop").style.left = `${(innerWidth - box.width) / 2}px`;
+    get("pop").style.top = `${Math.max(edge, (innerHeight - box.height) / 3)}px`;
+    return;
+  }
   // Never behind the strip, also when the thing itself isn't shown and so has no place
   const highest = get("strip").getBoundingClientRect().bottom + edge;
   const isRoomRight = from.right + edge + box.width < innerWidth - edge;
@@ -1056,8 +1067,11 @@ function closePop() {
 }
 
 function closeOverlays() {
-  const wasOpen = closePop();
-  return closeLauncher() || wasOpen;
+  return [closePop(), closeLauncher(), closeDrawer()].some(Boolean);
+}
+
+function closeTopmost() {
+  return closePop() || closeLauncher() || closeDrawer();
 }
 
 function openPrograms(trigger) {
@@ -1310,7 +1324,6 @@ function connectDesk() {
     timer = setTimeout(() => {
       turnNews(0);
       placePop();
-      if (card) setCovered(true);
     }, 150);
   });
   for (const kind of ["pointermove", "keydown"]) addEventListener(kind, giveSign, {passive: true});

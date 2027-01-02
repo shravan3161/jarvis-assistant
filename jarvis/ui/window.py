@@ -37,7 +37,7 @@ APP_ID = "Jarvis.Desktop"
 WIDTH, HEIGHT = 1120, 740
 SMALLEST = (780, 560)
 SCREEN_EDGE = 12
-BACKGROUND = "#0E1014"
+BACKGROUND = "#090B10"
 # What is left of the browser's menu for the right mouse button. Reload, for one, would lose the conversation.
 EDITING = ("undo", "redo", "cut", "copy", "paste", "selectAll")
 
@@ -512,7 +512,7 @@ def paint_title_bar(hwnd: int) -> None:
     ]
     for attribute, value in (
         (DARK_TITLE_BAR, 1),
-        (CAPTION_COLOUR, 0x14100E),
+        (CAPTION_COLOUR, 0x100B09),
         (CAPTION_TEXT_COLOUR, 0xE0D3C6),
     ):
         setting = ctypes.c_int(value)

@@ -11,6 +11,7 @@
 {{page.css}}
 {{desk.css}}
 {{calm.css}}
+{{stage.css}}
 </style>
 </head>
 <body data-state="starting">
@@ -40,6 +41,8 @@
     <symbol id="i-quiet" viewBox="0 0 24 24"><path d="M3.5 9.5v5H7l5 4.5V5L7 9.5zM16 9.5l5 5M21 9.5l-5 5"/></symbol>
     <symbol id="i-bright" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M18.7 5.3l-2.1 2.1M7.4 16.6l-2.1 2.1"/></symbol>
     <symbol id="i-send" viewBox="0 0 24 24"><path d="M4 12h15M13 5.5 19.5 12 13 18.5"/></symbol>
+    <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19.500V5M5.500 11.500 12 5l6.500 6.500"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="M6 9.500l6 6 6-6"/></symbol>
     <symbol id="i-stop" viewBox="0 0 24 24"><rect class="solid" x="6.5" y="6.5" width="11" height="11"/></symbol>
     <symbol id="i-play" viewBox="0 0 24 24"><path class="solid" d="M7.5 5v14l11-7z"/></symbol>
     <symbol id="i-pause" viewBox="0 0 24 24"><path class="solid" d="M7 5.5h3.5v13H7zM13.5 5.5H17v13h-3.5z"/></symbol>
@@ -88,53 +91,94 @@
 <main id="hud">
 
   <section id="talk" aria-label="Conversation">
-    <div id="log" role="log" aria-label="Conversation" tabindex="0"></div>
-    <div id="examples">
-      <p class="label">You could say</p>
+    <div id="alerts">
+      <div id="countdown" role="alert" hidden>
+        <p></p>
+        <button type="button" id="countdown-stop">Stop it</button>
+      </div>
+      <div id="notices"></div>
     </div>
-    <p id="more" aria-hidden="true" hidden>More below</p>
-    <header>
+    <!-- The orb moves with what is said, and a click on it begins to listen. Around it stands what goes on right now. -->
+    <div id="stage">
+      <button type="button" id="orb" aria-label="Talk to Jarvis" title="Click and talk (Ctrl+Space)"><span><canvas></canvas><i></i></span></button>
+      <p id="caption" aria-live="polite"></p>
       <div class="state" role="status">
         <p id="word">STARTING</p>
         <p id="hint">Getting ready. You can type already.</p>
         <p id="line" hidden></p>
       </div>
-      <button type="button" id="talks" class="bare icon" aria-label="Earlier conversations" title="Earlier conversations (Ctrl+H)"><svg><use href="#i-talks"/></svg></button>
-      <button type="button" id="new" class="bare icon" aria-label="New conversation" title="New conversation (Ctrl+N)"><svg><use href="#i-new"/></svg></button>
-      <button type="button" id="large" class="bare icon" aria-label="Large conversation" title="Large conversation" aria-pressed="false"><svg><use href="#i-large"/></svg></button>
-    </header>
+      <button type="button" id="pill" aria-expanded="false" aria-controls="project" title="Show the steps" hidden>
+        <i></i><span id="pill-model">Model</span><span id="pill-time"></span>
+        <span title="What Claude has cost since Jarvis started, estimated"><b data-value="cost">--</b> so far</span><svg aria-hidden="true"><use href="#i-down"/></svg>
+      </button>
+      <div id="tools">
+        <button type="button" id="new" class="bare icon" aria-label="New conversation" title="New conversation (Ctrl+N)"><svg><use href="#i-new"/></svg></button>
+        <button type="button" id="large" class="bare icon" aria-label="Large conversation" title="Large conversation" aria-pressed="false"><svg><use href="#i-large"/></svg></button>
+        <button type="button" id="fold" class="bare icon" aria-label="Back to the orb" title="Back to the orb"><svg><use href="#i-down"/></svg></button>
+      </div>
+      <button type="button" id="unfold" class="quiet" hidden>Show the conversation</button>
+    </div>
+    <section id="project" aria-label="What Jarvis is doing">
+      <p class="label">Activity</p>
+      <p id="job">Ready for work</p>
+      <div id="progress" aria-hidden="true"></div>
+      <div id="activity">
+        <div id="agents" class="resting">
+          <p class="build" hidden><span class="skill"></span> <span class="round"></span></p>
+          <p class="agent" data-doing="idle"><span class="mark"></span><b>Architect</b> <span class="doing"></span></p>
+          <p class="agent" data-doing="idle"><span class="mark"></span><b>Coder</b> <span class="doing"></span></p>
+          <p class="agent" data-doing="idle"><span class="mark"></span><b>Tester</b> <span class="doing"></span></p>
+          <p class="agent" data-doing="idle"><span class="mark"></span><b>Executor</b> <span class="doing"></span></p>
+        </div>
+        <ol id="steps" aria-label="Steps" tabindex="0"></ol>
+      </div>
+    </section>
+    <div id="log" role="log" aria-label="Conversation" tabindex="0"></div>
+    <div id="examples">
+      <p class="label">You could say</p>
+    </div>
+    <p id="more" aria-hidden="true" hidden>More below</p>
+    <!-- Only what matters now: the music, what is ready, and what needs an answer -->
+    <div id="tray">
+      <div id="player" aria-label="Music" role="group" hidden>
+        <svg class="art" aria-hidden="true"><use href="#i-music"/></svg>
+        <p><small data-now="player">Now playing</small><b data-now="song">Nothing is playing</b><span data-now="artist"></span></p>
+        <div class="track"><i></i></div>
+        <div class="keys">
+          <button type="button" data-media="previous" class="bare icon" aria-label="Song before"><svg><use href="#i-previous"/></svg></button>
+          <button type="button" data-media="play_pause" class="bare icon" aria-label="Play or pause"><svg><use href="#i-play"/></svg></button>
+          <button type="button" data-media="next" class="bare icon" aria-label="Next song"><svg><use href="#i-next"/></svg></button>
+          <span data-now="song-time"></span>
+        </div>
+      </div>
+      <div id="ready"></div>
+      <div id="card" role="dialog" aria-labelledby="card-title" hidden>
+        <div class="card-head">
+          <p class="label">Needs your OK</p>
+          <h2 id="card-title" tabindex="-1"></h2>
+        </div>
+        <div id="card-body" role="group" aria-label="Details" tabindex="0"></div>
+        <div class="card-foot">
+          <button type="button" id="card-yes" class="yes"></button>
+          <button type="button" id="card-remember"></button>
+          <button type="button" id="card-no">No</button>
+          <p class="card-end"><span id="card-more">More below</span> <span id="card-time"></span></p>
+        </div>
+      </div>
+    </div>
     <div id="bar">
       <button type="button" id="attach" class="bare icon" aria-label="Attach files" title="Attach files or pictures. You can also drop them here, or paste a picture."><svg><use href="#i-clip"/></svg></button>
       <input type="file" id="files" multiple hidden>
       <div class="box">
         <ul id="attached" aria-label="Attached files" hidden></ul>
         <p id="next" role="status" hidden>Next: <span></span></p>
-        <textarea id="input" rows="1" placeholder="Type to Jarvis" aria-label="Type to Jarvis" autocomplete="off"
+        <textarea id="input" rows="1" placeholder="Ask Jarvis anything, or say 'Hey Jarvis'..." aria-label="Type to Jarvis" autocomplete="off"
           spellcheck="false"></textarea>
       </div>
       <button type="button" id="mic" class="switch" data-is="loading" aria-label="Loading" title="The microphone is getting ready" disabled><svg><use href="#i-mic"/></svg><span>Loading</span></button>
       <button type="button" id="voice" class="switch" data-is="on" aria-label="Voice on" title="Voice on. Click to switch it off."><svg><use href="#i-speaker"/></svg><span>Voice on</span></button>
-      <!-- The voice: it moves with what is said, and a click on it begins to listen -->
-      <button type="button" id="wave" aria-label="Talk to Jarvis" title="Click and talk (Ctrl+Space)"><i></i><i></i><i></i><i></i><i></i></button>
-      <button type="button" id="send" class="main" aria-label="Send" title="Send (Enter)"><svg><use href="#i-send"/></svg></button>
+      <button type="button" id="send" class="main" aria-label="Send" title="Send (Enter)"><svg><use href="#i-up"/></svg></button>
       <button type="button" id="stop" title="Stop (Esc)" disabled>Stop</button>
-    </div>
-  </section>
-
-  <div id="aside">
-  <section id="project" aria-label="What Jarvis is doing">
-    <p class="label">Activity</p>
-    <p id="job">Ready for work</p>
-    <div id="progress" aria-hidden="true"></div>
-    <div id="activity">
-      <div id="agents" class="resting">
-        <p class="build" hidden><span class="skill"></span> <span class="round"></span></p>
-        <p class="agent" data-doing="idle"><span class="mark"></span><b>Architect</b> <span class="doing"></span></p>
-        <p class="agent" data-doing="idle"><span class="mark"></span><b>Coder</b> <span class="doing"></span></p>
-        <p class="agent" data-doing="idle"><span class="mark"></span><b>Tester</b> <span class="doing"></span></p>
-        <p class="agent" data-doing="idle"><span class="mark"></span><b>Executor</b> <span class="doing"></span></p>
-      </div>
-      <ol id="steps" aria-label="Steps" tabindex="0"></ol>
     </div>
   </section>
 
@@ -143,149 +187,124 @@
     <ul id="recent-list"></ul>
   </section>
 
-  <section id="rail" aria-label="Sound, brightness and colours">
-    <h2 class="label">Controls</h2>
-    <button type="button" id="mute" class="bare icon" aria-label="Mute" aria-pressed="false"><svg><use href="#i-speaker"/></svg></button>
-    <span data-now="volume">--</span>
-    <input type="range" id="volume" min="0" max="100" value="0" aria-label="Volume" disabled>
-    <svg aria-hidden="true"><use href="#i-bright"/></svg>
-    <span data-now="brightness">--</span>
-    <input type="range" id="brightness" min="0" max="100" step="5" value="0" aria-label="Brightness" disabled>
-    <button type="button" id="colours" class="bare icon" aria-label="Change the colour theme" title="Change the colour theme"><svg><use href="#i-colours"/></svg><span>Theme</span></button>
-  </section>
-  </div>
+</main>
 
-  <div id="alerts">
-    <div id="countdown" role="alert" hidden>
-      <p></p>
-      <button type="button" id="countdown-stop">Stop it</button>
-    </div>
-    <div id="notices"></div>
-  </div>
+<!-- The day, the PC and the apps. It opens below the top line, and everything in it is kept up to date while it is closed. -->
+<div id="drawer" role="dialog" aria-labelledby="drawer-title" hidden>
+  <div>
+    <div class="head"><h1 id="drawer-title" tabindex="-1">Apps and system</h1><button type="button" id="drawer-close" class="bare icon" aria-label="Close" title="Close (Esc)"><svg><use href="#i-close"/></svg></button></div>
+    <section id="left" aria-label="This PC">
+      <div id="when">
+        <button type="button" id="date" class="dial" title="Reminders of today">
+          <span class="faint" data-now="month">--</span><b data-now="day">--</b><span data-now="today"></span>
+        </button>
+        <p id="digital"><span data-now="weekday">--</span><b data-now="time">--:--</b><small data-now="seconds">--</small></p>
+      </div>
+      <section id="weather" aria-label="Weather">
+        <p><button type="button" id="city" class="bare" title="Change the city">City</button><span data-now="sky">Getting the weather</span><small data-now="weather-time"></small></p>
+        <button type="button" id="sky" class="dial" title="The weather of the next days"><svg class="sign" aria-hidden="true"></svg><b data-now="degrees">--</b></button>
+      </section>
+      <div id="drives"></div>
+      <div id="bin">
+        <button type="button" id="bin-open" title="Open the Recycle Bin"><svg><use href="#i-bin"/></svg><span data-now="bin">--</span></button>
+        <button type="button" id="bin-empty" class="small-button" title="Empty the Recycle Bin" disabled>Empty</button>
+      </div>
+      <p id="uptime"><span class="label">PC on for</span> <span data-now="uptime">--</span></p>
+      <div id="next-up">
+        <span class="label">Next up</span> <span data-now="next">No reminders</span>
+        <button type="button" id="remind" class="quiet" title="Add a reminder for today">+ Add</button>
+        <ul id="soon"></ul>
+      </div>
+      <ul id="folders" aria-label="Folders">
+        <li><button type="button" data-folder="desktop">Desktop</button></li>
+        <li><button type="button" data-folder="music">Music</button></li>
+        <li><button type="button" data-folder="documents">Documents</button></li>
+        <li><button type="button" data-folder="videos">Videos</button></li>
+        <li><button type="button" data-folder="downloads">Downloads</button></li>
+        <li><button type="button" data-folder="pictures">Pictures</button></li>
+      </ul>
+      <div id="power">
+        <button type="button" data-power="shut_down"><svg><use href="#i-power"/></svg>Shut down</button>
+        <button type="button" data-power="sleep"><svg><use href="#i-sleep"/></svg>Sleep</button>
+        <button type="button" data-power="restart"><svg><use href="#i-restart"/></svg>Restart</button>
+        <button type="button" data-power="lock"><svg><use href="#i-lock"/></svg>Lock</button>
+      </div>
+      <div id="search" role="search">
+        <label class="label" for="search-words">Search Google</label>
+        <input id="search-words" type="text" placeholder="Search the web" autocomplete="off" spellcheck="false">
+      </div>
+    </section>
 
-  <section id="left" aria-label="This PC">
-    <div id="when">
-      <button type="button" id="date" class="dial" title="Reminders of today">
-        <span class="faint" data-now="month">--</span><b data-now="day">--</b><span data-now="today"></span>
+    <section id="right" aria-label="System, notepad and news">
+      <div id="system">
+        <h2 class="label">System</h2>
+        <button type="button" id="cpu" title="What is using the processor"><span>CPU used</span> <b data-now="cpu">--</b><i></i></button>
+        <button type="button" id="ram" title="What is using the memory"><span>RAM used</span> <b data-now="ram">--</b><i></i></button>
+        <p id="swap" title="Memory on the disk"><span>Swap used</span> <b data-now="swap">--</b><i></i></p>
+        <button type="button" id="energy" class="dial" title="Battery settings of Windows">
+          <span class="faint">Energy</span><b data-now="battery">--</b><span class="faint" data-now="charging"></span>
+        </button>
+        <p><span>Mind</span> <button type="button" id="model-name" class="quiet" title="Choose the model that thinks for Jarvis">Model</button></p>
+        <p><span>Voice</span> <button type="button" id="voice-name" class="quiet" title="Choose Jarvis's voice" disabled>built-in</button></p>
+        <p class="cost" title="What Claude has cost since Jarvis started. ElevenLabs isn't included."><span>Claude, estimated</span> <b data-value="cost">--</b></p>
+      </div>
+      <div id="notes">
+        <textarea id="note" aria-label="Notepad" placeholder="Write something down. It stays here." maxlength="20000" spellcheck="false"></textarea>
+        <p class="label"><label for="note">Notepad</label><span data-now="note-state"></span></p>
+      </div>
+      <div id="news">
+        <div class="head">
+          <button type="button" id="refresh" class="bare icon" aria-label="Get weather and news again" title="Get weather and news again"><svg><use href="#i-refresh"/></svg></button>
+          <h2 class="label">News</h2>
+          <button type="button" id="topic" class="bare" title="Other news">Top</button>
+        </div>
+        <ul id="headlines"></ul>
+        <div id="pages" aria-label="Pages of news"></div>
+      </div>
+    </section>
+
+    <nav id="dock" aria-label="Apps"><ul id="favourites"></ul></nav>
+
+    <section id="rail" aria-label="Sound, brightness and colours">
+      <h2 class="label">Controls</h2>
+      <button type="button" id="mute" class="bare icon" aria-label="Mute" aria-pressed="false"><svg><use href="#i-speaker"/></svg></button>
+      <span data-now="volume">--</span>
+      <input type="range" id="volume" min="0" max="100" value="0" aria-label="Volume" disabled>
+      <svg aria-hidden="true"><use href="#i-bright"/></svg>
+      <span data-now="brightness">--</span>
+      <input type="range" id="brightness" min="0" max="100" step="5" value="0" aria-label="Brightness" disabled>
+      <button type="button" id="colours" class="bare icon" aria-label="Change the colour theme" title="Change the colour theme"><svg><use href="#i-colours"/></svg><span>Theme</span></button>
+    </section>
+
+    <section id="second" aria-label="Pictures, music and network">
+      <div id="frame">
+        <p class="label"><span data-now="picture">Pictures</span><span data-now="picture-number"></span></p>
+        <button type="button" id="picture" title="Open this picture"><img alt="" hidden></button>
+        <div class="keys">
+          <button type="button" data-picture="previous" class="bare icon" aria-label="Picture before" title="Picture before"><svg><use href="#i-previous"/></svg></button>
+          <button type="button" data-picture="run" class="bare icon" aria-label="Show my pictures one after another" title="Show my pictures one after another" aria-pressed="false"><svg><use href="#i-play"/></svg></button>
+          <button type="button" data-picture="next" class="bare icon" aria-label="Next picture" title="Next picture"><svg><use href="#i-next"/></svg></button>
+          <button type="button" data-picture="folder" class="bare icon" aria-label="Open the folder" title="Open the folder"><svg><use href="#i-folder"/></svg></button>
+        </div>
+      </div>
+      <button type="button" id="menu" class="dial" aria-label="Apps, folders and settings" title="Apps, folders and settings"><svg class="sign" aria-hidden="true"><use href="#i-windows"/></svg></button>
+      <button type="button" id="net" class="dial" title="Network settings of Windows">
+        <span class="faint">Up</span><b data-now="up">--</b><b data-now="down">--</b><span class="faint">Down</span>
+        <span id="address"><span data-now="card"></span> <i data-now="address"></i></span>
       </button>
-      <p id="digital"><span data-now="weekday">--</span><b data-now="time">--:--</b><small data-now="seconds">--</small></p>
-    </div>
-    <div id="drives"></div>
-    <button type="button" id="energy" class="dial" title="Battery settings of Windows">
-      <span class="faint">Energy</span><b data-now="battery">--</b><span class="faint" data-now="charging"></span>
-    </button>
-    <div id="bin">
-      <button type="button" id="bin-open" title="Open the Recycle Bin"><svg><use href="#i-bin"/></svg><span data-now="bin">--</span></button>
-      <button type="button" id="bin-empty" class="small-button" title="Empty the Recycle Bin" disabled>Empty</button>
-    </div>
-    <p id="uptime"><span class="label">PC on for</span> <span data-now="uptime">--</span></p>
-    <div id="next-up">
-      <span class="label">Next up</span> <span data-now="next">No reminders</span>
-      <button type="button" id="remind" class="quiet" title="Add a reminder for today">+ Add</button>
-      <ul id="soon"></ul>
-    </div>
-    <ul id="folders" aria-label="Folders">
-      <li><button type="button" data-folder="desktop">Desktop</button></li>
-      <li><button type="button" data-folder="music">Music</button></li>
-      <li><button type="button" data-folder="documents">Documents</button></li>
-      <li><button type="button" data-folder="videos">Videos</button></li>
-      <li><button type="button" data-folder="downloads">Downloads</button></li>
-      <li><button type="button" data-folder="pictures">Pictures</button></li>
-    </ul>
-    <div id="power">
-      <button type="button" data-power="shut_down"><svg><use href="#i-power"/></svg>Shut down</button>
-      <button type="button" data-power="sleep"><svg><use href="#i-sleep"/></svg>Sleep</button>
-      <button type="button" data-power="restart"><svg><use href="#i-restart"/></svg>Restart</button>
-      <button type="button" data-power="lock"><svg><use href="#i-lock"/></svg>Lock</button>
-    </div>
-    <div id="search" role="search">
-      <label class="label" for="search-words">Search Google</label>
-      <input id="search-words" type="text" placeholder="Search the web" autocomplete="off" spellcheck="false">
-    </div>
-  </section>
-
-  <section id="second" aria-label="Pictures, music and network">
-    <div id="frame">
-      <p class="label"><span data-now="picture">Pictures</span><span data-now="picture-number"></span></p>
-      <button type="button" id="picture" title="Open this picture"><img alt="" hidden></button>
-      <div class="keys">
-        <button type="button" data-picture="previous" class="bare icon" aria-label="Picture before" title="Picture before"><svg><use href="#i-previous"/></svg></button>
-        <button type="button" data-picture="run" class="bare icon" aria-label="Show my pictures one after another" title="Show my pictures one after another" aria-pressed="false"><svg><use href="#i-play"/></svg></button>
-        <button type="button" data-picture="next" class="bare icon" aria-label="Next picture" title="Next picture"><svg><use href="#i-next"/></svg></button>
-        <button type="button" data-picture="folder" class="bare icon" aria-label="Open the folder" title="Open the folder"><svg><use href="#i-folder"/></svg></button>
+      <div id="traffic" aria-hidden="true">
+        <div class="graph"><canvas data-graph="down"></canvas><p><span class="label">Download</span><b data-now="down">--</b><i data-now="all-down">--</i></p></div>
+        <div class="graph"><canvas data-graph="up"></canvas><p><span class="label">Upload</span><b data-now="up">--</b><i data-now="all-up">--</i></p></div>
       </div>
-    </div>
-    <div id="player">
-      <p><b data-now="song">Nothing is playing</b><span data-now="artist"></span></p>
-      <div class="track"><i></i></div>
-      <div class="keys">
-        <button type="button" data-media="previous" class="bare icon" aria-label="Song before"><svg><use href="#i-previous"/></svg></button>
-        <button type="button" data-media="play_pause" class="bare icon" aria-label="Play or pause"><svg><use href="#i-play"/></svg></button>
-        <button type="button" data-media="next" class="bare icon" aria-label="Next song"><svg><use href="#i-next"/></svg></button>
-        <span data-now="song-time"></span>
-      </div>
-    </div>
-    <button type="button" id="menu" class="dial" aria-label="Apps, folders and settings" title="Apps, folders and settings"><svg class="sign" aria-hidden="true"><use href="#i-windows"/></svg></button>
-    <button type="button" id="net" class="dial" title="Network settings of Windows">
-      <span class="faint">Up</span><b data-now="up">--</b><b data-now="down">--</b><span class="faint">Down</span>
-      <span id="address"><span data-now="card"></span> <i data-now="address"></i></span>
-    </button>
-    <div id="traffic" aria-hidden="true">
-      <div class="graph"><canvas data-graph="down"></canvas><p><span class="label">Download</span><b data-now="down">--</b><i data-now="all-down">--</i></p></div>
-      <div class="graph"><canvas data-graph="up"></canvas><p><span class="label">Upload</span><b data-now="up">--</b><i data-now="all-up">--</i></p></div>
-    </div>
-  </section>
+    </section>
 
-  <section id="links" aria-label="Links">
-    <ul></ul>
-    <button type="button" id="links-edit" class="bare icon" aria-label="Change the links" title="Change the links"><svg><use href="#i-pencil"/></svg></button>
-  </section>
+    <section id="links" aria-label="Links">
+      <ul></ul>
+      <button type="button" id="links-edit" class="bare icon" aria-label="Change the links" title="Change the links"><svg><use href="#i-pencil"/></svg></button>
+    </section>
 
-  <section id="weather" aria-label="Weather">
-    <p><button type="button" id="city" class="bare" title="Change the city">City</button><span data-now="sky">Getting the weather</span><small data-now="weather-time"></small></p>
-    <button type="button" id="sky" class="dial" title="The weather of the next days"><svg class="sign" aria-hidden="true"></svg><b data-now="degrees">--</b></button>
-  </section>
-
-  <section id="right" aria-label="System, notepad and news">
-    <div id="system">
-      <h2 class="label">System</h2>
-      <button type="button" id="cpu" title="What is using the processor"><span>CPU used</span> <b data-now="cpu">--</b><i></i></button>
-      <button type="button" id="ram" title="What is using the memory"><span>RAM used</span> <b data-now="ram">--</b><i></i></button>
-      <p id="swap" title="Memory on the disk"><span>Swap used</span> <b data-now="swap">--</b><i></i></p>
-      <p><span>Mind</span> <button type="button" id="model-name" class="quiet" title="Choose the model that thinks for Jarvis">Model</button></p>
-      <p><span>Voice</span> <button type="button" id="voice-name" class="quiet" title="Choose Jarvis's voice" disabled>built-in</button></p>
-      <p class="cost" title="What Claude has cost since Jarvis started. ElevenLabs isn't included."><span>Claude, estimated</span> <b data-value="cost">--</b></p>
-    </div>
-    <div id="notes">
-      <textarea id="note" aria-label="Notepad" placeholder="Write something down. It stays here." maxlength="20000" spellcheck="false"></textarea>
-      <p class="label"><label for="note">Notepad</label><span data-now="note-state"></span></p>
-    </div>
-    <div id="news">
-      <div class="head">
-        <button type="button" id="refresh" class="bare icon" aria-label="Get weather and news again" title="Get weather and news again"><svg><use href="#i-refresh"/></svg></button>
-        <h2 class="label">News</h2>
-        <button type="button" id="topic" class="bare" title="Other news">Top</button>
-      </div>
-      <ul id="headlines"></ul>
-      <div id="pages" aria-label="Pages of news"></div>
-    </div>
-  </section>
-
-  <nav id="dock" aria-label="Apps"><ul id="favourites"></ul></nav>
-
-  <div id="card" role="dialog" aria-labelledby="card-title" hidden>
-    <div class="card-head">
-      <p class="label">Needs your OK</p>
-      <h2 id="card-title" tabindex="-1"></h2>
-    </div>
-    <div id="card-body" role="group" aria-label="Details" tabindex="0"></div>
-    <div class="card-foot">
-      <button type="button" id="card-yes" class="yes"></button>
-      <button type="button" id="card-remember"></button>
-      <button type="button" id="card-no">No</button>
-      <p class="card-end"><span id="card-more">More below</span> <span id="card-time"></span></p>
-    </div>
   </div>
+</div>
 
   <div id="launcher" role="dialog" aria-label="Open something" hidden>
     <div class="head">
@@ -306,11 +325,10 @@
     <div class="head"><h2 id="pop-title" class="label" tabindex="-1"></h2><button type="button" id="pop-close" class="bare icon" aria-label="Close"><svg><use href="#i-close"/></svg></button></div>
     <div id="pop-body"></div>
   </div>
-</main>
 
 <!-- The month. Every day opens its reminders. -->
 <header id="strip">
-  <p id="brand"><b>Jarvis</b><i></i><span id="brief" role="status">Getting ready</span></p>
+  <p id="brand"><i></i><b>Jarvis</b><span id="brief" role="status">Getting ready</span></p>
   <div id="month">
     <button type="button" id="month-back" class="bare" aria-label="The month before">&#8249;</button>
     <b id="month-name"></b>
@@ -318,12 +336,13 @@
   </div>
   <ol id="days" aria-label="Days of the month"></ol>
   <button type="button" id="expand" class="bare icon" title="Make Jarvis large again (F11)" hidden><svg aria-hidden="true"><use href="#i-large"/></svg><span>Expand</span></button>
+  <button type="button" id="talks" class="bare icon" aria-label="Recent conversations" title="Recent conversations (Ctrl+H)"><svg><use href="#i-talks"/></svg></button>
+  <button type="button" id="apps" class="bare icon" aria-label="Apps and system" title="Apps and system" aria-expanded="false" aria-controls="drawer"><svg aria-hidden="true"><use href="#i-apps"/></svg></button>
   <button type="button" id="settings" class="bare icon" aria-label="Settings" title="Settings (Ctrl+,)"><svg aria-hidden="true"><use href="#i-gear"/></svg><span>Settings</span></button>
   <button type="button" id="minimise" class="bare icon" aria-label="Minimise" title="Minimise"><svg><use href="#i-minimise"/></svg></button>
   <button type="button" id="full-screen" class="bare icon" aria-label="Maximise" title="Maximise (F11)"><svg><use href="#i-frame"/></svg></button>
   <button type="button" id="close" class="bare icon" aria-label="Close Jarvis" title="Close Jarvis"><svg><use href="#i-close"/></svg></button>
 </header>
-
 
 <!-- Before the other panels, so that they open over it. -->
 <div id="settings-panel" class="panel" role="dialog" aria-labelledby="settings-title" hidden>
@@ -466,7 +485,7 @@
 
 <div id="talks-panel" class="panel" role="dialog" aria-labelledby="talks-title" hidden>
   <div>
-    <h1 id="talks-title" tabindex="-1">Earlier conversations</h1>
+    <div class="head"><h1 id="talks-title" tabindex="-1">Recent conversations</h1><button type="button" id="talks-new">New conversation</button></div>
     <p>Click one to go on with it. They are kept only on this PC.</p>
     <input id="talks-words" type="text" placeholder="Search" aria-label="Search the conversations" autocomplete="off" spellcheck="false">
     <ul id="talks-list"></ul>
@@ -476,15 +495,16 @@
   </div>
 </div>
 
-<!-- They share one scope: page.js has the conversation and the helpers, looks.js the colours, wave.js the waveform of the voice,
-     settings.js the settings, and desk.js everything else. -->
+<!-- They share one scope: page.js has the conversation and the helpers, looks.js the colours, orb.js the orb that moves with the voice,
+     stage.js what stands round the orb and the drawer, settings.js the settings, and desk.js everything else. -->
 <script nonce="{{nonce}}">
 (() => {
 "use strict";
 {{page.js}}
 {{looks.js}}
-{{wave.js}}
+{{orb.js}}
 {{desk.js}}
+{{stage.js}}
 {{settings.js}}
 start();
 })();

@@ -27,7 +27,6 @@ const DAY = 86400000;
 const get = id => document.getElementById(id);
 const body = document.body;
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
-const narrow = matchMedia("(max-width: 1079px), (max-height: 559px)");
 
 function make(tag, className, text) {
   const element = document.createElement(tag);
@@ -119,14 +118,14 @@ function hasMoreBelow(box) {
   return range.getBoundingClientRect().bottom > box.getBoundingClientRect().bottom + 1;
 }
 
-// A click on the waveform, or its key: the owner wants to say something now.
+// A click on the orb, or its key: the owner wants to say something now.
 let inFrontSince = 0;
 let hasSpokenUpAt = -TOO_SOON;
 
 function speakUp(event) {
   // When it was pressed. On a busy PC the page hears of it later, and of two clicks at different times.
   const now = event.timeStamp;
-  // One click can do two things: bring the window to the front, and hit the waveform by chance. That mustn't end a job.
+  // One click can do two things: bring the window to the front, and hit the orb by chance. That mustn't end a job.
   const isByChance = body.dataset.state === "thinking" && now - inFrontSince < JUST_IN_FRONT;
   // The next click ends the sentence, so whoever double-clicks would send half of one.
   const isSecond = now - hasSpokenUpAt < TOO_SOON;
@@ -166,17 +165,20 @@ function stopWaitingForIdle() {
 }
 
 function showState({state, word, hint}) {
+  const before = body.dataset.state;
   body.dataset.state = state;
   watchStart();
   get("word").textContent = word;
-  // Python still speaks of the ring, which was where the waveform is now.
-  get("hint").textContent = hint.replaceAll("the ring", "the waveform");
+  // Python still speaks of the ring, which was where the orb is now.
+  get("hint").textContent = hint.replaceAll("the ring", "the orb");
   sayBriefly();
   giveSign();
   if (state === "idle") foldSteps();
+  if (state === "idle" && !["idle", "listening"].includes(before)) endWork();
   if (state !== "listening" && state !== "speaking") hearNothing();
   drawLevel();
   showJob();
+  arrange();
 }
 
 function sayBriefly() {
@@ -184,6 +186,7 @@ function sayBriefly() {
   const words = BRIEFLY[state] ?? WHILE_IDLE[ear] ?? "Ready";
   // A screen reader reads out every change, also one to the same words.
   if (get("brief").textContent !== words) get("brief").textContent = words;
+  get("brand").title = words;
 }
 
 function showBattery(text) {
@@ -589,6 +592,7 @@ class Stretch {
     while (this.box.children.length > same) this.box.lastChild.remove();
     for (const block of blocks.slice(same)) this.box.append(block.draw());
     this.drawn = blocks.map(block => block.source);
+    arrange();
     follow();
   }
 }
@@ -705,6 +709,8 @@ function showNotice({id, text, action, action_label, link}) {
     link: () => ask("open_link", link),
     voice_panel: () => ask("open_voice_panel"),
   };
+  // What has become ready beside the conversation has a card, from which it can be opened.
+  if (id.startsWith("ending-") && showReady(text, id)) return;
   const known = Object.hasOwn(actions, action);
   addNotice(`notice-${id}`, "", text, known && makeButton("quiet", action_label, actions[action]));
 }
@@ -822,6 +828,10 @@ function openCard(event) {
   const shown = card;
   // The owner sees it from the next frame on. On a busy PC, or if the window was minimised, that is later.
   requestAnimationFrame(() => requestAnimationFrame(() => { shown.opened = performance.now(); }));
+  // A draft is only opened. Everything else does something.
+  const isDraft = /^Open this .*draft\?$/.test(event.title);
+  get("card").querySelector(".label").textContent = isDraft ? "Draft ready" : "Needs your OK";
+  get("card-no").textContent = isDraft ? "Dismiss" : "No";
   get("card-title").textContent = event.title;
   get("card-yes").textContent = event.yes;
   get("card-remember").textContent = event.remember_label;
@@ -836,7 +846,6 @@ function openCard(event) {
   get("card").hidden = false;
   get("card-body").scrollTop = 0;
   closeOverlays();
-  setCovered(true);
   showCardTime();
   allowPanels();
   if (!get("input").value) get("card-title").focus();
@@ -863,15 +872,8 @@ function closeCard({id}) {
   if (id !== card?.id) return;
   card = null;
   get("card").hidden = true;
-  setCovered(false);
   allowPanels();
   get("input").focus();
-}
-
-function setCovered(isCovered) {
-  // The keyboard mustn't get lost in what the card lies over. In a narrow window that is the conversation.
-  for (const id of ["project", "recent", "rail"]) get(id).inert = isCovered;
-  for (const part of [log, get("notices"), get("examples")]) part.inert = isCovered && narrow.matches;
 }
 
 function answer(choice, event) {
@@ -1033,7 +1035,8 @@ function emptyInput() {
   // Whatever was typed after what was sent stays, and so does what has come back in front of it since.
   const {value} = get("input");
   const isThere = sent && value.startsWith(sent, sentAt);
-  get("input").value = value.slice(0, sentAt) + (isThere ? value.slice(sentAt + sent.length) : "");
+  // What a card has asked for never stood in the box.
+  if (sent) get("input").value = value.slice(0, sentAt) + (isThere ? value.slice(sentAt + sent.length) : "");
   sent = "";
   sentAt = 0;
   showEnd();
@@ -1063,7 +1066,7 @@ function coverWith(panel, open, first) {
   // The others open over the settings, and lead back there.
   const settings = get("settings-panel");
   settings.inert = shown.some(other => other !== settings);
-  for (const part of document.querySelectorAll("main, #strip")) part.inert = isCovered;
+  for (const part of document.querySelectorAll("main, #strip, #drawer")) part.inert = isCovered;
   if (open && !wasOpen) first.focus();
   if (isCovered) closeOverlays();
   if (wasOpen && !open && isCovered && !settings.inert) get("settings-title").focus();
@@ -1273,6 +1276,7 @@ function allowPanels() {
   get("talks").disabled = mustWait;
   get("recent-all").disabled = mustWait;
   get("settings").disabled = mustWait;
+  get("apps").disabled = mustWait;
 }
 
 // Events from Python
@@ -1282,6 +1286,7 @@ const actions = {
   level: hearVoice,
   room: hearRoom,
   user: ({text, spoken, time, files, planned}) => {
+    beginWork();
     const turn = addTurn("you", whoAsks(spoken, planned), time);
     if (text) turn.append(make("p", "said", text));
     if (files) turn.append(make("p", "files", files.join(", ")));
@@ -1301,6 +1306,8 @@ const actions = {
   reply_break: endStretch,
   reply_close: event => {
     closeReply(event);
+    endWork();
+    showReady(event.note);
     foldSteps();
   },
   reply_drop: () => {
@@ -1309,11 +1316,16 @@ const actions = {
     reply = null;
   },
   sources: addSources,
-  problem: addProblem,
+  problem: event => {
+    endWork();
+    addProblem(event);
+  },
   cleared: () => {
     endStretch();
     reply = null;
     log.replaceChildren();
+    Object.assign(work, {began: 0, took: 0});
+    showSteps(false);
     showEnd();
     removeReminders();
   },
@@ -1365,7 +1377,7 @@ const actions = {
   voice_panel: showVoicePanel,
   model_used: ({text}) => {
     showNameOn(get("model-name"), text, "Choose the model that thinks for Jarvis");
-    get("thinks-with").textContent = get("model-name").textContent;
+    get("thinks-with").textContent = get("pill-model").textContent = get("model-name").textContent;
   },
   model_panel: showModelPanel,
   talks_panel: showTalksPanel,
@@ -1383,6 +1395,10 @@ function receive(events) {
       reportError(error);
     }
   }
+  if (events.some(({type}) => !QUIET.includes(type))) {
+    showWork();
+    arrange();
+  }
   follow();
 }
 
@@ -1392,7 +1408,6 @@ function connectControls() {
   const clicks = {
     // The second half of a double click would send the same words again if Python hasn't taken them yet.
     send: event => event.detail < 2 && send(),
-    wave: speakUp,
     stop: () => ask("stop"),
     new: () => ask("new_conversation"),
     mic: () => ask("set_mic", get("mic").dataset.is !== "on"),
@@ -1450,10 +1465,6 @@ function connectControls() {
   get("card-body").addEventListener("scroll", showMoreBelow);
   const sizes = new ResizeObserver(follow);
   for (const box of [log, get("steps"), get("card-body")]) sizes.observe(box);
-  // In a narrow window the notices stand above the conversation, and it makes room for them.
-  new ResizeObserver(([{contentRect}]) => {
-    get("talk").style.setProperty("--alerts", `${contentRect.height}px`);
-  }).observe(get("alerts"));
 
   // The browser would open a file or a link that is dropped here in the place of this page.
   for (const kind of ["dragover", "drop"]) {
@@ -1494,7 +1505,7 @@ function useShortcut(event) {
   const isPlain = !event.ctrlKey && !event.altKey && !event.metaKey;
   const letter = event.ctrlKey && !event.altKey && !event.shiftKey ? event.key.toLowerCase() : "";
   // What lies on top goes first. A card is never closed by chance: for it, Esc is a clear no.
-  if (event.key === "Escape") card ? answer("no") : closeOverlays() || ask("stop");
+  if (event.key === "Escape") card ? answer("no") : closeTopmost() || ask("stop");
   else if (letter === "n") ask("new_conversation");
   else if (letter === "h" && !get("talks").disabled) ask("open_talks");
   else if (letter === "," && !get("settings").disabled) ask("open_settings");
@@ -1522,6 +1533,7 @@ function start() {
   drawLevel();
   startDesk();
   connectSettings();
+  connectStage();
   takeLook(look());
   connectControls();
   watchStart();
@@ -1529,6 +1541,8 @@ function start() {
     showCardTime();
     showCountdown();
     showRunningTimes();
+    if (work.began) showWork();
+    body.classList.toggle("still", isResting());
   }, 250);
   window.jarvis = Object.freeze({receive});
   addEventListener("pywebviewready", connectPython, {once: true});

@@ -1,0 +1,298 @@
+/* Where everything stands: a thin line at the top, the orb with what goes on right now, and below it where one types. A longer
+   conversation moves the orb up and takes the room. The day, the PC and the apps are in a drawer. */
+
+:root {
+  --top: max(44px, 4.4rem);
+  /* How large the orb is. In a low window it leaves the room to what has to be read. */
+  --orb: clamp(96px, 29vh, 250px);
+
+  body { background: radial-gradient(70vmax 46vmax at 50% 36%, color-mix(in srgb, var(--neon) 7%, transparent), transparent 70%), var(--bg); }
+  /* What nobody sees, a screen reader still reads. */
+  #brief { position: absolute; clip-path: inset(50%); }
+
+  /* The top: who this is, how it is, three ways to everything else, and the window's own buttons */
+  #strip { height: var(--top); align-items: center; gap: .3rem; padding: 0 1rem 0 1.8rem; border-bottom: 1px solid rgb(255 255 255 / 5%); }
+  #brand { flex: 1; min-width: 0; display: flex; align-items: center; gap: 1rem; }
+  #brand b { font: 600 max(15px, 1.6rem)/1.4 var(--plain); letter-spacing: .01em; color: var(--text); }
+  #brand i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+  body:is([data-state="idle"][data-ear="on"], [data-state="listening"], [data-state="thinking"], [data-state="speaking"], [data-state="approval"], [data-state="no_key"], [data-state="error"]) #brand i {
+    background: var(--signal); box-shadow: 0 0 10px 1px var(--signal); }
+  #strip > .icon { width: max(36px, 3.8rem); height: max(32px, 3.2rem); border-radius: 10px; color: #C3CAD6; }
+  #strip > .icon + .icon { margin-left: 0; }
+  #strip > .icon svg { width: max(18px, 1.8rem); height: max(18px, 1.8rem); stroke-width: 1.7; }
+  #strip > .icon:hover:not(:disabled) { color: #FFFFFF; background: var(--haze); }
+  #strip > .icon:disabled { opacity: .4; }
+  #strip > #apps[aria-expanded="true"] { color: var(--neon); background: var(--haze); }
+  #settings span { position: absolute; clip-path: inset(50%); }
+  #strip > #settings { margin-right: 1.9rem; }
+  /* A thin line between Jarvis's buttons and the window's */
+  #settings::after { content: ""; position: absolute; top: 22%; right: -1.1rem; width: 1px; height: 56%; background: var(--line); pointer-events: none; }
+  #settings { position: relative; }
+  #strip > #expand { width: auto; padding: 0 1rem; display: flex; align-items: center; gap: .6rem; background: var(--haze); }
+  #expand span { font: 500 max(12px, 1.2rem)/1 var(--plain); }
+  #strip > #close:hover { background: #C93A40; }
+
+  #hud { display: block; padding: 0 2rem max(16px, 2rem); }
+  #talk { position: relative; height: 100%; max-width: 82rem; margin: 0 auto; display: flex; flex-direction: column; align-items: center; }
+  #talk > * { flex: none; }
+  #alerts { width: 100%; margin: 1rem 0 0; display: block; }
+  #alerts:not(:has(.notice, #countdown:not([hidden]))) { display: none; }
+
+  /* The orb: a ball of dark glass. Its light is drawn, see orb.js, and everything else of it is here and never drawn again. */
+  #notices { max-height: min(11rem, 16vh); }
+  #stage { width: 100%; margin-top: auto; display: flex; flex-direction: column; align-items: center; }
+  #orb { position: relative; flex: none; width: var(--orb); height: var(--orb); padding: 0; border: 0; border-radius: 50%; background: none; outline-offset: 8px; }
+  #orb::before { content: ""; position: absolute; inset: -62%; border-radius: 50%; pointer-events: none; opacity: .8;
+    background: radial-gradient(closest-side, color-mix(in srgb, var(--signal) 34%, transparent) 30%, color-mix(in srgb, var(--signal) 11%, transparent) 58%, transparent); animation: halo 6s ease-in-out infinite alternate; }
+  #orb > span { position: absolute; inset: 0; overflow: hidden; border-radius: 50%; animation: breathe 6s ease-in-out infinite alternate;
+    background: radial-gradient(circle at 50% 108%, color-mix(in srgb, var(--signal) 46%, transparent), transparent 56%),
+      radial-gradient(circle at 34% 24%, color-mix(in srgb, var(--spark) 20%, transparent), transparent 46%),
+      radial-gradient(circle, color-mix(in oklab, var(--signal) 17%, #070A14) 30%, color-mix(in oklab, var(--signal) 32%, #0A0E1C) 100%); }
+  #orb canvas { display: block; width: 100%; height: 100%; }
+  /* The rim, and the light that falls on it from above */
+  #orb i { position: absolute; inset: 0; border-radius: 50%;
+    background: radial-gradient(42% 24% at 36% 13%, rgb(255 255 255 / 34%), transparent), radial-gradient(closest-side, transparent 84%, color-mix(in srgb, var(--spark) 30%, transparent) 99%);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--spark) 52%, transparent), inset 0 2px 10px rgb(255 255 255 / 26%), inset 0 -10px 30px color-mix(in srgb, var(--signal) 34%, transparent); }
+  #orb:hover::before { opacity: 1; }
+  #orb:active > span { filter: brightness(1.2); }
+  body.still #orb :is(span), body.still #orb::before { animation-play-state: paused; }
+
+  #caption { max-width: 62rem; margin-top: max(26px, 3.6rem); padding: 0 1rem; font: 500 clamp(18px, 2.15rem, 29px)/1.4 var(--plain); text-align: center; text-wrap: balance; overflow-wrap: anywhere;
+    display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 5; }
+  .state { flex: none; margin-top: .9rem; display: block; max-width: 100%; text-align: center; }
+  :is(#hint, #line) { font: 400 max(13px, 1.3rem)/1.5 var(--plain); color: var(--muted); }
+  #line { color: var(--text); }
+  /* The line above says it already, or the pill does. */
+  body:is([data-state="thinking"], [data-state="speaking"]):not(.reading) #hint { display: none; }
+
+  /* The model, the time and the cost. A click shows the steps. */
+  #pill { height: max(30px, 3rem); margin-top: max(12px, 1.5rem); padding: 0 1.3rem; display: flex; align-items: center; gap: 0; border: 1px solid var(--line); border-radius: 99px; background: var(--card);
+    font: 500 max(12px, 1.2rem)/1 var(--plain); font-variant-numeric: tabular-nums; color: #C3CAD6; }
+  #pill:hover { border-color: var(--edge); background: var(--haze); }
+  #pill > i { width: 7px; height: 7px; margin-right: .9rem; border-radius: 50%; background: var(--edge); }
+  body:is([data-state="thinking"], [data-state="speaking"], [data-state="listening"], [data-state="approval"], [data-state="error"]) #pill > i { background: var(--signal); }
+  #pill > span + span:not(:empty)::before { content: "\B7"; margin: 0 .7rem; color: var(--muted); }
+  #pill b { font-weight: inherit; }
+  #pill svg { width: max(13px, 1.3rem); height: max(13px, 1.3rem); margin-left: .8rem; color: var(--muted); transition: rotate .2s; }
+  #pill[aria-expanded="true"] svg { rotate: 180deg; }
+  #unfold { margin-top: .6rem; font: 500 max(12px, 1.2rem)/1.5 var(--plain); color: var(--muted); }
+  #unfold:hover { color: var(--neon); }
+  #tools { display: none; }
+
+  #project { display: none; width: min(100%, 52rem); max-height: 26vh; margin-top: 1.2rem; }
+  body.steps #project { display: grid; }
+
+  /* Only what matters now. One card stands in the middle, two stand side by side. */
+  #tray { width: 100%; margin-bottom: auto; display: flex; flex-wrap: wrap; justify-content: center; gap: 1.2rem; }
+  #tray:has(> :is(#player, #card):not([hidden]), .ready) { padding-top: max(18px, 2.2rem); }
+  #ready { display: contents; }
+  :is(#player, .ready) { flex: 1 1 30rem; min-width: 0; max-width: 40.5rem; min-height: max(60px, 6.4rem); padding: .9rem 1.2rem; display: flex; align-items: center; gap: 1.2rem; position: relative; overflow: hidden;
+    border: 1px solid var(--line); border-radius: var(--round); background: var(--card); animation: rise .35s ease-out; }
+  :is(#player, .ready) > .art { flex: none; width: max(38px, 4.2rem); height: max(38px, 4.2rem); padding: .9rem; border-radius: 10px; color: var(--spark); background: linear-gradient(135deg, color-mix(in srgb, var(--neon) 34%, transparent), color-mix(in srgb, var(--neon) 9%, transparent)); }
+  :is(#player, .ready) > p { flex: 1; min-width: 0; display: grid; font: 400 max(12px, 1.2rem)/1.4 var(--plain); white-space: nowrap; }
+  :is(#player, .ready) > p > * { overflow: hidden; margin: 0; padding: 0; text-overflow: ellipsis; font: inherit; color: var(--muted); }
+  :is(#player, .ready) > p b { font-weight: 600; font-size: max(13px, 1.35rem); color: var(--text); }
+  #player { width: auto; margin: 0; }
+  #player .keys { flex: none; flex-wrap: nowrap; gap: .3rem; margin: 0; }
+  #player .keys span { display: none; }
+  #player .icon { width: max(32px, 3.2rem); height: max(32px, 3.2rem); border-radius: 50%; color: var(--text); }
+  #player .icon:hover { background: var(--haze); }
+  #player .icon svg { width: max(18px, 1.8rem); height: max(18px, 1.8rem); }
+  #player .track { position: absolute; inset: auto 0 0; height: 2px; background: none; }
+  #player .track i { background: var(--neon); box-shadow: none; }
+  .ready button { flex: none; height: max(30px, 3rem); padding: 0 1.3rem; border-radius: 10px; font: 600 max(12px, 1.2rem)/1 var(--plain); }
+  .ready button + button { margin-left: -.4rem; }
+
+  #card { grid-area: 1 / 1; max-height: 46vh; border-color: color-mix(in srgb, var(--neon) 50%, var(--line)); background: var(--sheet); box-shadow: 0 16px 48px rgb(0 0 0 / 45%); animation: rise .3s ease-out; }
+  .card-head { padding: 1.4rem 1.8rem .8rem; background: none; }
+  #card-title { margin-top: .2rem; }
+  .card-foot { padding: 1rem 1.8rem; }
+  /* What needs an answer comes first, and so does the room for it. */
+  body:not(.reading):is(.steps, :has(.notice, #countdown:not([hidden]))) { --orb: clamp(56px, 18vh, 170px); }
+  body:not(.reading):has(#card:not([hidden])) { --orb: clamp(48px, 12vh, 120px); }
+  body:not(.reading):has(#card:not([hidden])) #caption { -webkit-line-clamp: 2; }
+  body:has(#card:not([hidden])) #unfold { display: none; }
+  /* Where there is too little room, the card gets lower and what is in it scrolls. */
+  #tray:has(> #card:not([hidden])) { flex: 0 1 auto; min-height: 23rem; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 52rem); justify-content: center; }
+  body:has(#card:not([hidden])) :is(#player, .ready) { display: none; }
+  body:has(#card:not([hidden])) #caption { margin-top: 1.6rem; }
+
+  /* An empty conversation */
+  #examples { width: 100%; margin-top: max(20px, 2.6rem); padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: .8rem; }
+  #examples p { position: absolute; clip-path: inset(50%); }
+  #examples button { height: auto; padding: .7rem 1.4rem; border: 1px solid var(--line); border-radius: 99px; background: none; font: 400 max(12px, 1.2rem)/1.4 var(--plain); color: var(--muted); }
+  #examples button::before { display: none; }
+  #examples button:hover { border-color: var(--edge); color: var(--text); background: var(--card); }
+
+  #log { padding: 1rem 1.2rem 2.4rem .4rem; border: 0; background: none; font-size: max(14px, 1.45rem); line-height: 1.65; }
+  #log { --fade: 0px; mask-image: linear-gradient(transparent, #000 var(--fade), #000 calc(100% - 2.4rem), transparent); }
+  #log.scrolled { --fade: max(36px, 4rem); }
+  /* With the orb in the middle the conversation keeps its size, so that it is where it was when it comes back. */
+  body:not(.reading) #log { position: absolute; inset: 0; visibility: hidden; }
+  body:not(.reading) #more { display: none; }
+  #more { position: relative; z-index: 1; height: 2.8rem; margin: -3.4rem 0 .6rem; padding: 0 1.2rem; border: 1px solid var(--line); border-radius: 99px; background: var(--sheet); font: 500 max(12px, 1.15rem)/2.6rem var(--plain); color: var(--muted); }
+
+  /* A conversation to read: the orb is small and above it, and it has all the height there is. */
+  body.reading {
+    --orb: max(40px, 4.4rem);
+    #stage { margin: 1rem 0 .2rem; flex-direction: row; gap: 1.2rem; }
+    #orb { outline-offset: 3px; }
+    #orb::before { inset: -45%; }
+    #caption, #unfold { display: none; }
+    .state { flex: 1; min-width: 0; margin: 0; text-align: left; }
+    :is(#hint, #line) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    #pill { margin: 0; }
+    #tools { display: flex; gap: .2rem; }
+    #tools .icon { width: max(30px, 3.1rem); height: max(30px, 3.1rem); display: grid; place-content: center; border-radius: 10px; color: var(--muted); }
+    #tools .icon:hover { color: var(--text); background: var(--haze); }
+    #tools #large[aria-pressed="true"] { color: var(--neon); }
+    #log { flex: 1 1 0; width: 100%; min-height: 0; margin: 0; }
+    #tray { margin: 0; }
+    #tray:has(> :is(#player, #card):not([hidden]), .ready) { padding-top: .6rem; }
+    #project { margin: .6rem 0; }
+  }
+  /* A long conversation gets more of the width. */
+  body.large #talk { max-width: 118rem; padding: 0; background: none; box-shadow: none; }
+
+  /* Where one types floats at the end: files at its left, and at its right the microphone, the voice and the way to send. All
+     buttons are equally large, and --press is how large. */
+  #bar { --press: max(36px, 3.8rem); width: 100%; max-width: max(62rem, 560px); margin-top: max(14px, 1.6rem); padding: .7rem; grid-template-columns: auto minmax(0, 1fr) repeat(4, auto); gap: 0; border: 1px solid rgb(255 255 255 / 11%);
+    border-radius: calc(var(--press) / 2 + .7rem + 1px); background: color-mix(in srgb, #FFFFFF 5%, var(--bg)); box-shadow: 0 12px 40px rgb(0 0 0 / 40%); }
+  /* The input has no edge of its own, so the whole bar shows that one can type. */
+  #bar:has(#input:focus) { border-color: color-mix(in srgb, var(--neon) 62%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--neon) 12%, transparent), 0 12px 40px rgb(0 0 0 / 40%); }
+  #bar button { height: var(--press); border-radius: 99px; }
+  #bar :is(.icon, .switch, #send) { position: relative; width: var(--press); padding: 0; justify-content: center; }
+  #bar > :is(#voice, #send, #stop) { margin-left: .4rem; }
+  #bar :is(.icon, .switch, #send) svg { width: max(18px, 1.9rem); height: max(18px, 1.9rem); }
+  #bar #send svg { stroke-width: 2.2; }
+  #bar .icon { color: var(--muted); }
+  #bar .switch { flex-direction: row; gap: 0; border-color: transparent; background: none; color: var(--muted); }
+  #bar .switch span { position: absolute; clip-path: inset(50%); }
+  #bar :is(.switch, .icon):hover:not(:disabled) { background: var(--haze); color: var(--text); }
+  /* What is on has the colour, what is off is grey and crossed out, and without a microphone it is red. */
+  #bar #input { grid-area: 3 / 2; min-height: var(--press); padding: calc(var(--press) / 2 - .75em) 1rem; border: 0; outline: none; background: none; font-size: max(14px, 1.45rem); line-height: 1.5; }
+  #bar #stop { padding: 0 1.5rem; border-color: color-mix(in srgb, var(--red) 50%, transparent); font: 600 max(12px, 1.2rem)/1 var(--plain); color: var(--text); }
+  #bar #stop:hover { background: color-mix(in srgb, var(--red) 22%, transparent); }
+  #bar #stop:disabled { display: none; }
+  /* Two rows of files, each with its whole edge. --file is how high one of them is. */
+  #bar #attached { --file: calc(max(26px, 2.6rem) + .2rem + 2px); grid-area: 2 / 1 / 3 / 7; max-height: calc(2 * var(--file) + 1rem); padding: .2rem .8rem .6rem; }
+  #attached li { border-radius: 99px; }
+  #bar #attached button { height: max(26px, 2.6rem); outline-offset: -2px; }
+  #next { grid-area: 1 / 1 / 2 / 7; margin: 0; padding-left: 1.6rem; }
+
+  /* The drawers: the day, the PC and the apps, and the conversations of before. Both are like the one of the settings. */
+  #drawer { position: fixed; inset: var(--top) 0 0; z-index: 5; display: grid; background: rgb(0 0 0 / 45%); }
+  #drawer > div { width: min(100%, 400px); height: 100%; margin-left: auto; padding: 18px 20px 24px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; border-left: 1px solid var(--line); background: var(--sheet); animation: drawer .18s ease-out; }
+  #drawer > div > * { flex: none; }
+  #drawer .head { display: flex; justify-content: space-between; }
+  #drawer h1 { outline: none; font: 600 20px/28px var(--plain); }
+  #drawer .head .icon { width: 32px; height: 32px; border-radius: 8px; }
+  #drawer .head .icon:hover { color: var(--text); background: var(--haze); }
+  #drawer .head .icon svg { width: 18px; height: 18px; }
+  #drawer :is(#left, #right) { display: contents; }
+  #drawer :is(#left, #right) > * { flex: none; }
+  #when { padding: 0 .3rem; }
+  #digital { z-index: auto; }
+  /* A narrow window has all of it too. */
+  :is(#weather, #rail) { display: grid; min-height: 0; pointer-events: auto; }
+  #dock { display: block; }
+
+  /* The apps, each with its whole name */
+  #dock { padding: .8rem; border: 1px solid var(--line); border-radius: var(--round); background: var(--card); }
+  #favourites { height: auto; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 4px; }
+  #favourites li { width: auto; min-width: 0; }
+  #favourites button { height: 100%; padding: 10px 4px; grid-template-rows: auto auto; align-content: start; gap: 7px; border-radius: 12px; font: 400 max(11px, 1.15rem)/1.3 var(--plain); }
+  #favourites button:hover { background: var(--haze); }
+  #favourites :is(.icon-of, button > svg) { width: 28px !important; height: 28px !important; }
+  #favourites button > svg { color: var(--muted) !important; }
+  #favourites .name { display: -webkit-box; margin: 0; padding: 0; -webkit-box-orient: vertical; -webkit-line-clamp: 3; white-space: normal; overflow-wrap: anywhere; text-align: center; }
+
+  #talks-panel { padding: 0; background: rgb(0 0 0 / 45%); }
+  #talks-panel > div { width: min(100%, 420px); max-width: none; height: 100%; margin: 0 0 0 auto; padding: 20px 22px; display: flex; flex-direction: column; border-width: 0 0 0 1px; border-radius: 0; font-family: var(--plain); animation: drawer .18s ease-out; }
+  #talks-panel .head { justify-content: space-between; margin-bottom: 6px; }
+  #talks-panel h1 { margin: 0; font: 600 20px/28px var(--plain); }
+  #talks-panel p { font-size: 13px; line-height: 18px; color: var(--muted); }
+  #talks-panel button { font: 500 13px/1.4 var(--plain); }
+  #talks-words { flex: none; margin-top: 12px; }
+  #talks-list { flex: 1; min-height: 0; max-height: none; }
+  #talks-list .open { padding: 10px 8px; border-radius: 10px; }
+  #talks-list .open:hover { background: var(--haze); }
+  #talks-list li { border: 0; }
+  #talks-list b { font-weight: 500; font-size: 14px; }
+  #talks-panel .panel-status { flex: none; min-height: 18px; margin: 4px 0; }
+  #talks-panel .panel-foot { margin-top: 12px; }
+
+  /* What opens over all of it */
+  #launcher { position: fixed; z-index: 6; inset: calc(var(--top) + 20px) 0 20px; width: min(100vw - 24px, 860px); max-height: 720px; margin: auto; box-shadow: 0 0 0 100vmax rgb(0 0 0 / 45%), 0 16px 48px rgb(0 0 0 / 45%); }
+  #pop { z-index: 7; max-width: calc(100vw - 20px); max-height: calc(100vh - var(--top) - 20px); }
+}
+
+@keyframes breathe { from { scale: .985; } to { scale: 1.018; } }
+@keyframes halo { from { scale: .94; opacity: .62; } to { scale: 1.06; opacity: .95; } }
+@keyframes rise { from { translate: 0 10px; opacity: 0; } }
+
+@media (max-width: 1079px) {
+  :root { font-size: clamp(9px, min(100vw / 88, 100vh / 60), 11px); }
+  :root #large { display: none !important; }
+}
+
+/* A panel beside an app, narrower than the window can be otherwise */
+@media (max-width: 760px) {
+  :root {
+    font-size: 10px;
+    #strip { padding: 0 .5rem 0 1.4rem; gap: 0; }
+    #strip > .icon { width: 34px; }
+    #strip > #settings { margin-right: 1.3rem; }
+    #settings::after { right: -.7rem; }
+    #hud { padding: 0 1.2rem 1.2rem; }
+    .turn.you > :is(.said, .files) { max-width: 90%; }
+    #launcher .head { flex-wrap: wrap; }
+    #launcher-tabs { flex: 1; }
+    #launcher .head label { order: 1; flex: 1 0 100%; }
+    .panel { padding: 12px; }
+    .panel > div { padding: 18px; }
+    :is(#settings-panel, #talks-panel) { padding: 0; }
+    :is(#settings-panel, #talks-panel) > div { width: 100%; padding: 16px 18px; border: 0; }
+  }
+}
+
+/* Narrower still, what is typed has a line of its own, and below it files stand at the left and the rest at the right. */
+@media (max-width: 540px) {
+  :root {
+    --orb: clamp(90px, 23vh, 180px);
+    #expand span { position: absolute; clip-path: inset(50%); }
+    #strip > #expand { width: 34px; padding: 0; justify-content: center; }
+    #bar { border-radius: 22px; }
+    #bar #input { grid-area: 3 / 1 / 4 / 7; }
+    #bar > :not(.box) { grid-row: 4; }
+    #bar > #mic { grid-column: 3; }
+    #bar > #voice { grid-column: 4; }
+    #bar > #send { grid-column: 5; }
+    #bar > #stop { grid-column: 6; }
+    :is(#player, .ready) { flex-basis: 100%; }
+    .card-end { margin-left: 0; text-align: left; }
+    /* The hint has a line of its own when it is news. */
+    body.reading #stage { flex-wrap: wrap; gap: .8rem; }
+    body.reading .state { order: 5; flex: 1 0 100%; }
+    body.reading .state:not(:has(#line:not([hidden]))) { display: none; }
+    body.reading #tools { margin-left: auto; }
+  }
+}
+
+/* In a low window the suggestions go first. */
+@media (max-height: 640px) {
+  /* What has to be agreed to can be read, whatever else there is to say. */
+  :root:has(#card:not([hidden])) #notices { max-height: 4.4rem; }
+  :root:has(#card:not([hidden])) #bar { margin-top: .8rem; }
+  :root:has(#card:not([hidden])) #more { display: none; }
+  :root:has(#card:not([hidden])) #log { padding-block: 0; }
+  :root { --orb: clamp(64px, 22vh, 150px); }
+  :root #caption { margin-top: 1.4rem; font-size: clamp(16px, 1.8rem, 22px); -webkit-line-clamp: 3; }
+  :root .state { margin-top: .3rem; }
+  :root #pill { margin-top: .8rem; }
+  :root #tray:has(> #player:not([hidden]), .ready) { padding-top: 1rem; gap: .8rem; }
+}
+@media (max-height: 520px) {
+  :root #examples { display: none; }
+  :root { --orb: clamp(56px, 18vh, 100px); }
+}

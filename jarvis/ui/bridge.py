@@ -30,10 +30,12 @@ PARTS = (
     "page.css",
     "desk.css",
     "calm.css",
+    "stage.css",
     "page.js",
     "looks.js",
-    "wave.js",
+    "orb.js",
     "desk.js",
+    "stage.js",
     "settings.js",
 )
 FONTS = ("rajdhani-medium.woff2", "rajdhani-bold.woff2", "orbitron.ttf")

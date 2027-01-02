@@ -3,7 +3,7 @@
 html { background: var(--bg); }
 body { background: none; }
 
-/* Another look: its colours run outwards from the waveform. The page has them at once, and a picture of the old ones lies over
+/* Another look: its colours run outwards from the orb. The page has them at once, and a picture of the old ones lies over
    it with a hole that grows. What is in a picture hears no clicks, so the new page isn't in one. */
 @property --hole { syntax: "<length>"; inherits: false; initial-value: 0px; }
 :root { view-transition-name: none; }

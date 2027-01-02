@@ -109,6 +109,12 @@ function leaveSettings(next) {
   ask("close_settings");
 }
 
+function openFromDrawer(open, id) {
+  // What opens stands beside its own place, which is in the drawer.
+  openDrawer();
+  open(get(id));
+}
+
 function connectSettings() {
   const clicks = {
     settings: () => ask("open_settings"),
@@ -126,7 +132,7 @@ function connectSettings() {
     "settings-model": () => ask("open_model_panel"),
     "settings-price": () => ask("open_price_page"),
     "settings-talks": () => ask("open_talks"),
-    "settings-city": () => leaveSettings(() => openCity(get("city"))),
+    "settings-city": () => leaveSettings(() => openFromDrawer(openCity, "city")),
     "settings-news": () => leaveSettings(() => openTopics(get("topic"))),
     "settings-windows": () => leaveSettings(() => openLauncher("settings")),
     "key-done": () => ask("close_key_panel"),

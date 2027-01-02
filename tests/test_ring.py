@@ -35,7 +35,7 @@ def page(edge: HeadlessEdge, tmp_path: Path) -> Iterator[Any]:
 # In both, at is the time that the browser is told. On a busy PC it hears of a click much later.
 
 def click(page: Any, *at: float) -> None:
-    x, y = page.run('(() => { const r = document.getElementById("wave").getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()')
+    x, y = page.run('(() => { const r = document.getElementById("orb").getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()')
     for number, moment in enumerate(at or (time.time(),), start=1):
         for kind in ("mousePressed", "mouseReleased"):
             page.call("Input.dispatchMouseEvent", type=kind, x=x, y=y, button="left", clickCount=number, timestamp=moment)
@@ -80,7 +80,7 @@ def test_the_keys(page: Any) -> None:
     press(page, " ", "Space", 32, text=" ")
     assert len(taken(page, "talk")) == 1 and page.run('document.getElementById("input").value') == " "
     settle(page, LATER)
-    page.run('document.getElementById("wave").focus()')
+    page.run('document.getElementById("orb").focus()')
     press(page, "Enter", "Enter", 13, text="\r")
     assert len(taken(page, "talk")) == 2
 
@@ -88,7 +88,7 @@ def test_the_keys(page: Any) -> None:
 def test_no_card_locks_it(page: Any) -> None:
     """Every card can be answered aloud."""
     send(page, state("approval"), card("c1"))
-    assert page.run('document.getElementById("wave").disabled') is False
+    assert page.run('document.getElementById("orb").disabled') is False
     settle(page, LATER)
     click(page)
     assert len(taken(page, "talk")) == 1
@@ -114,9 +114,9 @@ def test_the_click_that_brings_the_window_to_the_front(page: Any) -> None:
 
 
 def test_its_name_and_its_place(page: Any) -> None:
-    names = page.run('(() => { const r = document.getElementById("wave"); return [r.getAttribute("aria-label"), r.title, r.type, r.textContent]; })()')
+    names = page.run('(() => { const r = document.getElementById("orb"); return [r.getAttribute("aria-label"), r.title, r.type, r.textContent]; })()')
     assert names == ["Talk to Jarvis", "Click and talk (Ctrl+Space)", "button", ""], "the bars say nothing of their own"
-    place = page.run("""(() => { const box = e => document.getElementById(e).getBoundingClientRect(), [wave, bar, mic] = ["wave", "bar", "mic"].map(box);
+    place = page.run("""(() => { const box = e => document.getElementById(e).getBoundingClientRect(), [wave, bar, mic] = ["orb", "bar", "mic"].map(box);
       return [wave.left >= bar.left && wave.right <= mic.left && wave.top >= bar.top && wave.bottom <= bar.bottom, Math.min(wave.width, wave.height) >= 32]; })()""")
     assert place == [True, True], "first in the bar, whole, and large enough to hit"
     assert page.run('["ring", "stage", "space"].filter(id => document.getElementById(id))') == [], "nothing is left of the ring"
@@ -125,7 +125,7 @@ def test_its_name_and_its_place(page: Any) -> None:
 def test_its_bars_move_with_the_voice(page: Any) -> None:
     """They stand still until somebody speaks, show how loud it is, and come to rest again."""
     page.call("Emulation.setEmulatedMedia", features=[{"name": "prefers-reduced-motion", "value": "no-preference"}])
-    bars = '[...document.getElementById("wave").children].map(bar => Number(bar.style.scale.split(" ")[1]))'
+    bars = '[...document.getElementById("orb").children].map(bar => Number(bar.style.scale.split(" ")[1]))'
     at_rest = page.run(bars)
     assert len(at_rest) == 5 and all(0 < height < 1 for height in at_rest)
     hold(page, 16, [80] * 22)
