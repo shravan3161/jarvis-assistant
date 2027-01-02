@@ -233,7 +233,7 @@ export class Panel {
 
   #colours() {
     const {settings, save, looks} = this.#app;
-    this.#add(toggle("Keep this colour", "Otherwise there is another one every minute or two, and each time you open Jarvis.",
+    this.#add(toggle("Keep this colour", "Switched off, there is another one every minute or two, and each time you open Jarvis.",
       settings.lookStays, lookStays => { save({look: looks.now, lookStays}); looks.wait(); }));
     const list = make("div", "looks");
     list.setAttribute("role", "group");
@@ -490,7 +490,6 @@ export class Panel {
         `Keys, settings, facts and conversations are kept on this ${thisDevice} and nowhere else. There is no server of Jarvis, no advertising and no counting of visitors.`,
       ]),
       text("Jarvis can be wrong. Check what matters.", "small"),
-      text("The letters are Rajdhani by Indian Type Foundry, under the SIL Open Font License.", "small"),
     );
   }
 

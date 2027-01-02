@@ -1,148 +1,135 @@
-// The rings in the middle, as in the PC version (jarvis/ui/core.js). Angles are in degrees from the top, clockwise. The
-// picture is 400 wide, with 0 0 in its middle.
+// The orb, as in the PC version (jarvis/ui/orb.js): bands of light inside a ball of dark glass. They swell with the voice, and
+// drift while Jarvis works. At rest they stand still and nothing is drawn any more, which spares the battery of a phone. The
+// glass itself and its slow breathing are the style sheet's.
 
 import {get} from "./dom.js";
 
-const SVG = "http://www.w3.org/2000/svg";
-const SPEEDS = {starting: 3, idle: 1, listening: 3, speaking: 4, thinking: 12};
-const TURNING = ["outer", "band", "sweep", "inner"];
-const TICKS = 96;
+// How fast the bands drift in each state. In those that aren't here they rest.
+const DRIFT = {starting: .7, opening: .8, listening: .8, thinking: 1.7, speaking: 1.1};
+const PICTURES = 30;
 const MOST_LEVEL = 20;
 const CALM_LEVEL_EVERY = 250;
+const POINTS = 32;
+// Small, the orb needs fewer and stronger lines.
+const SMALL = 90;
+const STRANDS = {small: 8, large: 18};
+const STRENGTH = {small: .5, large: .3};
+// For each band: where it lies, how long and how high its waves are, how it drifts, how wide it is, and which of the colours of
+// the canvas it has. The browser works out mixtures only for colours that belong to an element.
+const BANDS = [
+  {at: .16, waves: 1.25, high: .30, drift: .62, wide: .34, colour: "columnRuleColor"},
+  {at: -.10, waves: 1.6, high: .24, drift: -.48, wide: .30, colour: "color"},
+  {at: .05, waves: 1.05, high: .34, drift: .85, wide: .22, colour: "outlineColor"},
+  {at: -.02, waves: 1.9, high: .17, drift: -.95, wide: .12, colour: "caretColor"},
+];
 
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
-const layers = {};
+// How far the bands have drifted, how fast they do, and how much they swell
+const light = {phase: 0, pace: 0, swell: 0};
 let level = 0;
-let drawnAt = 0;
+let colours = null;
+let nextPicture = 0;
+let paintedAt = 0;
 
-function shape(parent, tag, attributes, className) {
-  const drawn = document.createElementNS(SVG, tag);
-  for (const name in attributes) drawn.setAttribute(name, attributes[name]);
-  if (className) drawn.setAttribute("class", className);
-  parent.append(drawn);
-  return drawn;
-}
-
-function point(radius, angle) {
-  const turn = (angle - 90) * Math.PI / 180;
-  return `${(radius * Math.cos(turn)).toFixed(2)} ${(radius * Math.sin(turn)).toFixed(2)}`;
-}
-
-function arc(radius, from, to) {
-  return `M${point(radius, from)}A${radius} ${radius} 0 ${to - from > 180 ? 1 : 0} 1 ${point(radius, to)}`;
-}
+const goal = () => DRIFT[document.body.dataset.state] ?? 0;
+const mayMove = () => !document.hidden && !calm.matches;
 
 export function drawCore() {
-  for (const layer of ["still", ...TURNING, "chase", "disc"]) layers[layer] = document.querySelector(`#ring .${layer}`);
-  const ring = (layer, radius, width, from, to, kind) => {
-    shape(layers[layer], "path", {d: arc(radius, from, to), "stroke-width": width}, kind);
-  };
-  const circle = (layer, r, width, kind) => shape(layers[layer], "circle", {r, "stroke-width": width}, kind);
-  const across = (layer, inside, outside, angle, width, kind) => {
-    const d = `M${point(inside, angle)}L${point(outside, angle)}`;
-    shape(layers[layer], "path", {d, "stroke-width": width}, kind);
-  };
-
-  // What stands still: two fine circles, and the red mark that is there while the microphone is on
-  circle("still", 198, 1, "low");
-  circle("still", 146, .8, "deep");
-  ring("still", 126.5, 2.4, -58, 6, "ear");
-  shape(layers.still, "path", {
-    d: `${arc(127, -84, -61)}L${point(137, -59)}A137 137 0 0 0 ${point(137, -80)}Z`, "stroke-width": 2.2,
-  }, "ear");
-
-  // The frame outside
-  circle("outer", 189, 1, "low");
-  for (const [from, to, width, kind] of [
-    [-14, 8, 8, "mid"], [8, 32, 3, "bright"], [38, 56, 10, "mid"], [70, 112, 2.5, "mid"], [120, 126, 9, "bright"],
-    [140, 196, 4, "mid"], [203, 226, 9, "low"], [240, 290, 2.5, "mid"], [296, 322, 7, "mid"],
-  ]) ring("outer", 193, width, from, to, kind);
-  for (let angle = 10; angle < 32; angle += 1.6) across("outer", 184, 190, angle, 1.6, "mid");
-  for (let angle = 142; angle < 162; angle += 2.4) across("outer", 197, 201, angle, 1.4, "bright");
-
-  // The wide band, which looks like many small cells
-  ring("band", 135, 22, 92, 296, "mid");
-  ring("band", 135, 22, 50, 88, "low");
-  for (let angle = 98; angle < 296; angle += 6) across("band", 124, 146, angle, 1.2, "cut");
-  for (const radius of [129, 135, 141]) ring("band", radius, .7, 92, 296, "cut");
-  ring("band", 147.5, 2, 92, 176, "bright");
-  across("band", 122, 150, 296, 3, "bright");
-
-  // The bright ring with its notches
-  const glowing = shape(layers.sweep, "g", {filter: "url(#glow)"});
-  shape(glowing, "path", {d: arc(111, 5, 352), "stroke-width": 11}, "bright");
-  for (const [from, to] of [[16, 27], [38, 44], [150, 214], [298, 312]]) {
-    shape(glowing, "path", {d: arc(112, from, to), "stroke-width": 17}, "bright");
-  }
-  for (const [from, to] of [[70, 128], [232, 284]]) ring("sweep", 111, 4, from, to, "cut");
-  for (const angle of [84, 99, 114, 246, 258, 270]) across("sweep", 107, 115, angle, 2.4, "mid");
-
-  // The fine arcs inside
-  for (const [radius, from, to, width, kind] of [
-    [96, 20, 130, 1.4, "mid"], [96, 158, 262, 1.4, "low"], [89, -58, 62, 3.4, "mid"], [89, 96, 150, 3.4, "low"],
-    [89, 196, 236, 1.6, "bright"], [81, 60, 196, 1.2, "mid"], [81, 214, 332, 2.6, "low"], [74, -30, 34, 1.4, "bright"],
-  ]) ring("inner", radius, width, from, to, kind);
-  for (const angle of [62, 196, 332]) {
-    const [cx, cy] = point(81, angle).split(" ");
-    shape(layers.inner, "circle", {cx, cy, r: 2.6}, "dot");
-  }
-
-  // What runs round while Jarvis is thinking
-  for (let n = 0; n < 16; n++) {
-    shape(layers.chase, "path", {d: `M${point(154, n * 3.75)}L${point(180, n * 3.75)}`, "stroke-width": 3, opacity: n / 16}, "bright");
-  }
-
-  // The ball
-  shape(layers.disc, "circle", {r: 62, filter: "url(#soft)"}, "halo");
-  shape(layers.disc, "circle", {r: 66, fill: "url(#pit)", "stroke-width": 1.4}, "mid");
-  shape(layers.disc, "path", {d: arc(33, -52, 62), "stroke-width": 23}, "first");
-  shape(layers.disc, "path", {d: arc(33, 65, 184), "stroke-width": 23}, "other");
-  shape(layers.disc, "path", {d: arc(33, 187, 305), "stroke-width": 23}, "other");
-  circle("disc", 45, 1.6, "bright");
-  shape(layers.disc, "circle", {r: 21, fill: "url(#ball)", "stroke-width": 0});
-
-  new ResizeObserver(drawLevel).observe(get("ring"));
-  document.addEventListener("visibilitychange", turnRings);
-  calm.addEventListener("change", turnRings);
+  new ResizeObserver(draw).observe(get("level"));
+  document.addEventListener("visibilitychange", wake);
+  calm.addEventListener("change", wake);
+  wake();
 }
 
-function drawLevel() {
-  // The ticks light up on both sides alike, from the bottom to the top, as far as the voice is loud.
-  drawnAt = performance.now();
+function wake() {
+  if (!mayMove()) {
+    cancelAnimationFrame(nextPicture);
+    nextPicture = 0;
+    light.pace = 0;
+    light.swell = level / MOST_LEVEL;
+    if (!document.hidden) draw();
+  } else if (!nextPicture) {
+    paintedAt = performance.now();
+    nextPicture = requestAnimationFrame(move);
+  }
+}
+
+function move(time) {
+  nextPicture = 0;
+  if (!mayMove()) return;
+  const passed = time - paintedAt;
+  if (passed >= 1000 / PICTURES - 4) {
+    const seconds = Math.min(passed, 100) / 1000;
+    const loud = level / MOST_LEVEL;
+    paintedAt = time;
+    // It gathers speed and comes to rest slowly, and swells at once.
+    light.pace += (goal() - light.pace) * (1 - Math.exp(-seconds * 2.2));
+    light.swell += (loud - light.swell) * (1 - Math.exp(-seconds * (loud > light.swell ? 16 : 5)));
+    light.phase += seconds * (light.pace + light.swell * 1.4);
+    draw();
+  }
+  if (goal() || level || light.pace > .015 || light.swell > .015) nextPicture = requestAnimationFrame(move);
+}
+
+function draw() {
   const canvas = get("level");
-  const size = Math.round(canvas.clientWidth * Math.min(devicePixelRatio, 3));
+  const wide = canvas.clientWidth;
+  const size = Math.round(wide * Math.min(devicePixelRatio, 2));
   if (!size) return;
   if (canvas.width !== size) canvas.width = canvas.height = size;
-  const brush = canvas.getContext("2d");
-  brush.setTransform(size / 400, 0, 0, size / 400, size / 2, size / 2);
-  brush.clearRect(-200, -200, 400, 400);
-  const colours = getComputedStyle(canvas);
-  const lit = level / MOST_LEVEL * TICKS / 2;
-  for (const isLit of [false, true]) {
-    brush.beginPath();
-    for (let n = 0; n < TICKS; n++) {
-      if (Math.min(n + .5, TICKS - n - .5) < lit !== isLit) continue;
-      const turn = (n + .5) / TICKS * 2 * Math.PI + Math.PI / 2;
-      const [inside, outside] = isLit ? [153, 182] : n % 6 === 3 ? [156, 176] : [160, 172];
-      brush.moveTo(inside * Math.cos(turn), inside * Math.sin(turn));
-      brush.lineTo(outside * Math.cos(turn), outside * Math.sin(turn));
-    }
-    brush.lineWidth = isLit ? 3.4 : 1.8;
-    brush.strokeStyle = isLit ? colours.color : colours.outlineColor;
-    brush.stroke();
+  if (!colours) {
+    const style = getComputedStyle(canvas);
+    colours = Object.fromEntries(BANDS.map(({colour}) => [colour, style[colour]]));
   }
-  layers.disc.style.transform = `scale(${1 + .009 * level})`;
+  const brush = canvas.getContext("2d");
+  const kind = wide < SMALL ? "small" : "large";
+  const radius = size / 2;
+  brush.clearRect(0, 0, size, size);
+  brush.globalCompositeOperation = "lighter";
+  brush.globalAlpha = STRENGTH[kind];
+  brush.lineWidth = Math.max(1, size / 110);
+  for (const band of BANDS) {
+    brush.strokeStyle = colours[band.colour];
+    for (let n = 0; n < STRANDS[kind]; n++) drawStrand(brush, band, n / (STRANDS[kind] - 1) - .5, radius);
+  }
+  // Towards both sides the light fades.
+  const fade = brush.createLinearGradient(0, 0, size, 0);
+  for (const [place, strength] of [[0, 0], [.2, .5], [.5, 1], [.8, .5], [1, 0]]) fade.addColorStop(place, `rgb(0 0 0 / ${strength})`);
+  brush.globalAlpha = 1;
+  brush.globalCompositeOperation = "destination-in";
+  brush.fillStyle = fade;
+  brush.fillRect(0, 0, size, size);
+  brush.globalCompositeOperation = "source-over";
+}
+
+function drawStrand(brush, {at, waves, high, drift, wide}, part, radius) {
+  const turn = light.phase * drift;
+  const height = high * (.72 + light.swell * 1.25);
+  brush.beginPath();
+  for (let step = 0; step <= POINTS; step++) {
+    const x = step / POINTS * 2 - 1;
+    // Within the ball, and twisted like cloth: a band is wide at one place and folded at the next.
+    const room = Math.sqrt(Math.max(0, 1 - x * x));
+    const wave = Math.sin(x * waves * Math.PI + turn + at * 9) * height
+      + Math.sin(x * waves * 1.7 * Math.PI - turn * .7 + at * 21) * height * .32;
+    const twist = Math.cos(x * 2.3 + turn * .8 + at * 13) * wide * (1 + light.swell * .6);
+    brush.lineTo((x + 1) * radius, radius + (at + wave + part * twist) * room * radius);
+  }
+  brush.stroke();
 }
 
 export function redrawLevel() {
-  if (layers.disc) drawLevel();
+  // The colours have changed.
+  colours = null;
+  draw();
 }
 
 export function showLevel(value) {
   // value: from 0 to 20
-  if (value === level || (value && calm.matches && performance.now() - drawnAt < CALM_LEVEL_EVERY)) return;
+  if (value === level || (value && calm.matches && performance.now() - paintedAt < CALM_LEVEL_EVERY)) return;
   level = value;
-  drawLevel();
+  if (calm.matches) paintedAt = performance.now();
+  wake();
 }
 
 export function showState(state) {
@@ -150,19 +137,20 @@ export function showState(state) {
   if (document.body.dataset.state === state) return;
   document.body.dataset.state = state;
   level = 0;
-  drawLevel();
-  turnRings();
+  colours = null;
+  draw();
+  wake();
 }
 
-function turnRings() {
-  // Nothing turns in a window that nobody sees, or when the owner has asked their device for less motion.
-  const speed = document.hidden || calm.matches ? 0 : SPEEDS[document.body.dataset.state] ?? 0;
-  for (const animation of TURNING.flatMap(name => layers[name].getAnimations())) {
-    if (speed) {
-      animation.playbackRate = speed;
-      animation.play();
-    } else {
-      animation.pause();
-    }
-  }
+export function moveOrb(change) {
+  // change() gives the orb another place and size. It glides there, as a picture that only the graphics chip moves.
+  const ring = get("ring");
+  const before = ring.getBoundingClientRect();
+  for (const animation of ring.getAnimations()) animation.cancel();
+  change();
+  const after = ring.getBoundingClientRect();
+  if (!mayMove() || !before.width || !after.width) return;
+  const from = `translate(${before.left - after.left}px, ${before.top - after.top}px) scale(${before.width / after.width})`;
+  ring.animate([{transformOrigin: "0 0", transform: from}, {transformOrigin: "0 0", transform: "none"}],
+    {duration: 520, easing: "cubic-bezier(.3, .7, .2, 1)"});
 }

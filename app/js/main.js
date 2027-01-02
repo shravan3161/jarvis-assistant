@@ -31,12 +31,16 @@ const EXAMPLES = [
   "Set a timer for ten minutes",
 ];
 
+const kept = await read("settings", {});
 const settings = {
   claudeKey: "", model: STANDARD_MODEL, effort: "medium", readAloud: "when_spoken_to", listensAgain: true, elevenKey: "",
-  elevenVoice: null, elevenCannotHear: false, deviceVoices: {}, look: "", lookStays: false,
+  elevenVoice: null, elevenCannotHear: false, deviceVoices: {}, look: "blue", lookStays: true,
   language: navigator.language.startsWith("hi") ? "hi" : "en",
-  ...await read("settings", {}),
+  ...kept,
 };
+// Before the calm look the colours changed by themselves, and nobody had asked for that. Whoever wants it can still have it.
+if (!kept.isCalm && !kept.lookStays) Object.assign(settings, {look: "blue", lookStays: true});
+settings.isCalm = true;
 if (!MODELS.some(({id}) => id === settings.model)) settings.model = STANDARD_MODEL;
 
 function save(changes) {
@@ -232,7 +236,7 @@ const panel = new Panel({
 const TOUCH = isComputer ? "Click" : "Touch";
 
 function wordsFor(state) {
-  // The word below the rings, the line below it, and what the button is called
+  // The word at the orb, the line below it, and what the button is called
   const press = `${TOUCH} and speak${listener.canHold ? isComputer ? ", or hold the space bar while you speak" : ", or hold while you speak" : ""}`;
   return {
     no_key: ["Not connected yet", `${TOUCH} to put in your Claude key`, "Put in your Claude key"],
@@ -267,21 +271,24 @@ function refresh() {
   const isHint = Date.now() < hintUntil;
   get("hint").textContent = isHint ? hint : line;
   get("hint").classList.toggle("heard", isHint && hintUntil === Infinity);
-  get("ring").setAttribute("aria-label", name);
+  for (const id of ["ring", "mic"]) get(id).setAttribute("aria-label", name);
+  get("mic").title = name;
   document.body.dataset.ear = listener.state === "open" ? "on" : "off";
 
-  const canStop = isBusy() && bar.isEmpty;
-  get("stop").hidden = !canStop;
-  get("send").hidden = canStop;
+  // What is typed while Jarvis is busy can be sent, and Jarvis can still be stopped.
+  get("stop").hidden = !isBusy();
+  get("send").hidden = isBusy() && bar.isEmpty;
   const isQuiet = settings.readAloud === "never";
   get("sound").setAttribute("aria-pressed", String(!isQuiet));
+  get("sound").title = isQuiet ? "Answers aren't read aloud" : "Answers are read aloud when you speak";
   get("sound").querySelector("use").setAttribute("href", isQuiet ? "#i-quiet" : "#i-speaker");
   const usesDevice = listener.kind === "device" && settings.claudeKey;
   get("language").hidden = !usesDevice;
-  get("language").textContent = settings.language === "hi" ? "मैं हिन्दी सुन रहा हूँ" : "Listening for English";
+  get("language").textContent = settings.language === "hi" ? "हिन्दी" : "English";
+  get("language").title = settings.language === "hi" ? "मैं हिन्दी सुन रहा हूँ" : "Listening for English. Touch for Hindi.";
   get("language").lang = settings.language;
 
-  // The rings follow Jarvis's own voice, too.
+  // The orb follows Jarvis's own voice, too.
   if (voice.isSpeaking && !isFollowingVoice) followVoice();
   if (wasBusy && !isBusy()) updateIfIdle();
   wasBusy = isBusy();
@@ -331,6 +338,7 @@ function start() {
     showHint(settings.readAloud === "never" ? "Answers stay on the screen." : "When you speak, I answer aloud.");
   });
   get("settings").addEventListener("click", () => panel.open("menu"));
+  get("talks").addEventListener("click", () => panel.open("talks"));
   get("language").addEventListener("click", () => save({language: settings.language === "hi" ? "en" : "hi"}));
 
   // Phones let a page make sound only after a touch, and only from inside that touch.

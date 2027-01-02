@@ -171,7 +171,7 @@ def test_only_with_the_keyboard(edge: HeadlessEdge, server: AppServer) -> None:
     for _ in range(12):
         page.key("Tab")
         order.append(page.run("document.activeElement.id || document.activeElement.textContent.trim().slice(0, 20)"))
-    assert order[:3] == ["new", "sound", "settings"] and "ring" in order and "say" in order
+    assert order[:4] == ["talks", "settings", "new", "ring"] and "say" in order and "mic" in order
     page.run("document.querySelector('#settings').focus()")
     page.key("Enter")
     assert page.run("document.querySelector('#panel').open && document.activeElement.id") == "panel-title"

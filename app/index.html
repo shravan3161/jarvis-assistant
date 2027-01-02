@@ -5,7 +5,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://api.anthropic.com https://api.elevenlabs.io wss://api.elevenlabs.io; media-src 'self' blob:; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types jarvis">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="referrer" content="no-referrer">
-<meta name="theme-color" content="#02040A">
+<meta name="theme-color" content="#090B10">
 <meta name="color-scheme" content="dark">
 <meta name="description" content="Jarvis, an assistant you talk to. It thinks with your own Claude key.">
 <meta name="robots" content="noindex">
@@ -25,21 +25,18 @@
 <body data-state="starting" class="empty">
 
 <svg id="shapes" aria-hidden="true">
-  <defs>
-    <radialGradient id="pit"><stop offset=".3" class="pit-middle"/><stop offset=".72" class="pit-between"/><stop offset="1" class="pit-edge"/></radialGradient>
-    <radialGradient id="ball"><stop offset="0" class="ball-middle"/><stop offset="1" class="ball-edge"/></radialGradient>
-    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="5" result="blurred"/><feMerge><feMergeNode in="blurred"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
-    <filter id="soft" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="11"/></filter>
-  </defs>
   <symbol id="i-speaker" viewBox="0 0 24 24"><path d="M3.5 9.5v5H7l5 4.5V5L7 9.5zM15.5 9a4.5 4.5 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/></symbol>
   <symbol id="i-quiet" viewBox="0 0 24 24"><path d="M3.5 9.5v5H7l5 4.5V5L7 9.5zM16 9.5l5 5M21 9.5l-5 5"/></symbol>
-  <symbol id="i-send" viewBox="0 0 24 24"><path d="M4 12h15M13 5.5 19.5 12 13 18.5"/></symbol>
-  <symbol id="i-stop" viewBox="0 0 24 24"><rect class="solid" x="6.5" y="6.5" width="11" height="11"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M12 19V5M5.5 11.500 12 5l6.500 6.500"/></symbol>
+  <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></symbol>
+  <symbol id="i-clip" viewBox="0 0 24 24"><path d="M19.500 11.500l-7.700 7.700a5 5 0 0 1-7-7l8.200-8.200a3.300 3.300 0 0 1 4.700 4.700l-8.100 8.100a1.700 1.700 0 0 1-2.400-2.400l7.200-7.200"/></symbol>
+  <symbol id="i-talks" viewBox="0 0 24 24"><path d="M4.500 12a7.500 7.500 0 1 0 2.600-5.700M4.500 3v4.300h4.300M12 7.800V12l3 2"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><rect class="solid" x="6.5" y="6.5" width="11" height="11" rx="2"/></symbol>
   <symbol id="i-new" viewBox="0 0 24 24"><path d="M4 5h16v11H11l-5 4v-4H4zM12 7.8v5.4M9.3 10.5h5.4"/></symbol>
   <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
   <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
   <symbol id="i-on" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
-  <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9M4 12h13.5"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.200"/><path d="M10.300 3h3.400l.5 2.600 1.900 1.100 2.500-.9 1.700 2.900-2 1.700v2.200l2 1.700-1.700 2.900-2.500-.9-1.900 1.100-.5 2.600h-3.400l-.5-2.600-1.900-1.100-2.500.9-1.700-2.900 2-1.700v-2.200l-2-1.700 1.700-2.900 2.500.9 1.900-1.100z"/></symbol>
   <symbol id="i-camera" viewBox="0 0 24 24"><path d="M3 7.5h4.5L9 5h6l1.5 2.5H21V19H3z"/><circle cx="12" cy="13" r="3.5"/></symbol>
   <symbol id="i-pictures" viewBox="0 0 24 24"><path d="M3 5h18v14H3zM3 16l5.5-5.5 4.5 4.5 3-3 5 5"/><circle cx="16" cy="9" r="1.5"/></symbol>
   <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5.5 5.5"/></symbol>
@@ -59,13 +56,23 @@
 </svg>
 
 <header id="top">
-  <h1>Jarvis</h1>
-  <button type="button" id="new" class="icon" aria-label="New conversation" title="New conversation"><svg aria-hidden="true"><use href="#i-new"/></svg></button>
-  <button type="button" id="sound" class="icon" aria-label="Read answers aloud" title="Read answers aloud" aria-pressed="true"><svg aria-hidden="true"><use href="#i-speaker"/></svg></button>
+  <h1><i id="dot" aria-hidden="true"></i>Jarvis</h1>
+  <button type="button" id="talks" class="icon" aria-label="Earlier conversations" title="Earlier conversations"><svg aria-hidden="true"><use href="#i-talks"/></svg></button>
   <button type="button" id="settings" class="icon" aria-label="Settings" title="Settings"><svg aria-hidden="true"><use href="#i-settings"/></svg></button>
+  <button type="button" id="new" class="icon" aria-label="New conversation" title="New conversation"><svg aria-hidden="true"><use href="#i-new"/></svg></button>
 </header>
 
 <main id="hud">
+  <section id="centre" aria-label="Talk">
+    <button type="button" id="ring" aria-label="Talk to Jarvis" aria-describedby="hint">
+      <span class="ball"><canvas id="level" aria-hidden="true"></canvas></span>
+      <span class="rim"></span>
+    </button>
+    <p id="state" role="status">Starting</p>
+    <p id="hint"></p>
+    <button type="button" id="language" hidden></button>
+  </section>
+
   <section id="talk" aria-label="Conversation">
     <ul id="timers" aria-label="Timers and reminders" hidden></ul>
     <div id="notices" role="status"></div>
@@ -80,28 +87,14 @@
 
   <section id="ready" aria-label="Waiting for you"></section>
 
-  <section id="centre" aria-label="Talk">
-    <button type="button" id="ring" aria-label="Talk to Jarvis" aria-describedby="hint">
-      <canvas id="level" class="layer" aria-hidden="true"></canvas>
-      <svg class="layer still" viewBox="-200 -200 400 400" aria-hidden="true"></svg>
-      <svg class="layer outer" viewBox="-200 -200 400 400" aria-hidden="true"></svg>
-      <svg class="layer band" viewBox="-200 -200 400 400" aria-hidden="true"></svg>
-      <svg class="layer sweep" viewBox="-200 -200 400 400" aria-hidden="true"></svg>
-      <svg class="layer inner" viewBox="-200 -200 400 400" aria-hidden="true"></svg>
-      <svg class="layer chase" viewBox="-200 -200 400 400" aria-hidden="true"></svg>
-      <svg class="layer disc" viewBox="-200 -200 400 400" aria-hidden="true"></svg>
-    </button>
-    <p id="state" role="status">Starting</p>
-    <p id="hint"></p>
-    <button type="button" id="language" hidden></button>
-  </section>
-
   <div id="write">
     <ul id="photos" aria-label="Photos that go along" hidden></ul>
     <div id="bar">
-      <button type="button" id="photo" class="icon" aria-label="Add a photo" title="Add a photo"><svg aria-hidden="true"><use href="#i-camera"/></svg></button>
+      <button type="button" id="photo" class="icon" aria-label="Add a photo" title="Add a photo"><svg aria-hidden="true"><use href="#i-clip"/></svg></button>
       <label for="say" class="unseen">Your message to Jarvis</label>
-      <textarea id="say" rows="1" placeholder="Type to Jarvis" enterkeyhint="send" autocomplete="off"></textarea>
+      <textarea id="say" rows="1" placeholder="Ask Jarvis…" enterkeyhint="send" autocomplete="off"></textarea>
+      <button type="button" id="mic" class="icon" aria-label="Talk to Jarvis" title="Talk to Jarvis"><svg aria-hidden="true"><use href="#i-mic"/></svg></button>
+      <button type="button" id="sound" class="icon" aria-label="Read answers aloud" title="Read answers aloud" aria-pressed="true"><svg aria-hidden="true"><use href="#i-speaker"/></svg></button>
       <button type="button" id="stop" class="icon" aria-label="Stop" title="Stop" hidden><svg aria-hidden="true"><use href="#i-stop"/></svg></button>
       <button type="button" id="send" class="icon main" aria-label="Send" title="Send" disabled><svg aria-hidden="true"><use href="#i-send"/></svg></button>
     </div>

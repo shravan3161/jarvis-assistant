@@ -4,6 +4,7 @@
 // shown again: {who: "you", text, at, photos} and {who: "jarvis", at, parts, sources, mark, problem}. A part is
 // {kind: "text" or "note", text}, {kind: "step", doing, what, status} or {kind: "card", name, input, state, at}.
 
+import {moveOrb} from "./core.js";
 import {apart, clock, get, icon, make, makeButton} from "./dom.js";
 import {blocksOf} from "./markdown.js";
 import {cardAgain} from "./tools.js";
@@ -200,7 +201,9 @@ export class Screen {
   }
 
   #showWhetherEmpty() {
-    document.body.classList.toggle("empty", !this.#log.childElementCount);
+    // With a conversation the orb makes room, and without one it comes back.
+    const isEmpty = !this.#log.childElementCount;
+    if (isEmpty !== document.body.classList.contains("empty")) moveOrb(() => document.body.classList.toggle("empty", isEmpty));
     document.body.classList.toggle("has-cards", this.hasCards);
   }
 }

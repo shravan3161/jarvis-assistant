@@ -4,7 +4,7 @@
 // over. If that connection fails, the whole recording is sent at the end. DeviceEar uses the recognition of the browser.
 //
 // Both tell the page: onOpen() when they hear, onLevel(0 to 20), onWords(text so far), and once onDone({text, heardAs,
-// problem, isCancelled}). isHeld: the owner keeps the finger on the rings, so a pause doesn't end it; release() does.
+// problem, isCancelled}). isHeld: the owner keeps the finger on the orb, so a pause doesn't end it; release() does.
 
 import {isComputer, isIOS, Recognition} from "./device.js";
 import {wait} from "./dom.js";

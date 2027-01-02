@@ -133,7 +133,7 @@ def test_every_colour_can_be_read(edge: HeadlessEdge, server: AppServer) -> None
 
 
 def test_the_colour_changes_and_can_stay(edge: HeadlessEdge, server: AppServer) -> None:
-    page = open_app(edge, server)
+    page = open_app(edge, server, settings={"isCalm": True, "lookStays": False})
     look = "document.documentElement.dataset.look"
     first = page.run(look)
     reload(page)

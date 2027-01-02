@@ -1,10 +1,10 @@
-// The neon colours, as in the PC version (jarvis/ui/looks.js): another one each time the app is opened, and from then on
-// a new one every minute or two, unless the person has said that it should stay. The colours themselves are in app.css.
+// The colours, as in the PC version (jarvis/ui/looks.js). They stay as they are, or, if the person wants that, there is another
+// one each time the app is opened, and from then on a new one every minute or two. The colours themselves are in app.css.
 
 import {redrawLevel} from "./core.js";
 
 export const LOOKS = {
-  blue: "Arc blue", cyan: "Reactor cyan", orange: "Neon orange", green: "Matrix green", violet: "Plasma violet",
+  blue: "Calm blue", cyan: "Reactor cyan", orange: "Neon orange", green: "Matrix green", violet: "Plasma violet",
   pink: "Laser pink", gold: "Solar gold", red: "Mark red", ice: "Ice white", lime: "Volt lime", indigo: "Deep indigo",
   aurora: "Aurora",
 };

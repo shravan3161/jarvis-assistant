@@ -38,7 +38,7 @@
       setTimeout(function () { location.reload(); }, 1500);
       return;
     }
-    tell("Not fully loaded", "The connection was lost. Touch the ring to try again.");
+    tell("Not fully loaded", "The connection was lost. Touch the orb to try again.");
     document.getElementById("ring").addEventListener("click", function () { location.reload(); });
     window.addEventListener("online", function () { location.reload(); });
   }
