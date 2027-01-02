@@ -90,7 +90,7 @@ def json_type(schema: dict[str, Any], whole: dict[str, Any]) -> str:
 
 def test_b02_the_tools_of_the_spec(dry: Bench) -> None:
     spec = spec_tools()
-    assert len(spec) == 57
+    assert len(spec) == 58
     schemas = dry.toolbox.schemas()
     assert [t["name"] for t in schemas] == [*spec]
     for tool in schemas:

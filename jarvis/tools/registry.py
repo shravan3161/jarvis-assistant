@@ -25,6 +25,7 @@ from jarvis.tools import (
     apps,
     around,
     browsing,
+    calls,
     code,
     documents,
     drawing,
@@ -90,8 +91,8 @@ ONLY_LOOK = {
 LAST_WORDS_SECONDS = 0.3
 
 MODULES: tuple[ModuleType, ...] = (
-    apps, use_app, browsing, whatsapp, system, spotify, around, startup, speaking_up, files, writing, documents, drawing, moving,
-    media, senses, code, notes, talks, sites, skills,
+    apps, use_app, browsing, whatsapp, calls, system, spotify, around, startup, speaking_up, files, writing, documents, drawing,
+    moving, media, senses, code, notes, talks, sites, skills,
 )
 
 FAULT = "This tool failed because of a fault in Jarvis. The details are in its log."
@@ -398,6 +399,7 @@ LABELS: dict[str, tuple[str, Callable[[Services, Any], str]]] = {
     "send_whatsapp": ("Sending on WhatsApp", _text_of("to")),
     "read_whatsapp": ("Reading WhatsApp", lambda s, args: args.get("chat", "")),
     "get_whatsapp_file": ("Fetching from WhatsApp", _text_of("chat")),
+    "call_number": ("Calling a number", _text_of("target")),
     "system_info": ("Checking the PC", _nothing),
     "volume": ("Sound volume", _level),
     "brightness": ("Screen brightness", _level),

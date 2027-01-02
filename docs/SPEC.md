@@ -1062,6 +1062,14 @@ def open_file(path: str) -> str:
         path: The full path, or one that starts with Desktop, Documents, Downloads, Pictures, Music or Videos.
     """
 
+def call_number(target: str, name: str = "") -> str:
+    """Call a phone number with the app that Windows uses for calls, such as Phone Link or Teams. The owner is asked first. It only opens that app with the number, and can't tell whether a call began.
+
+    Args:
+        target: The phone number, with its country code if it is known. Never a name, and never a code with * or #.
+        name: Who the number belongs to, if it is known.
+    """
+
 def system_info() -> str:
     """Get the state of the PC: battery, processor and memory use, free disk space, how long it has been on, which apps have open windows, and the programs that use the most memory and the most of the processor."""
 
@@ -1384,6 +1392,7 @@ and any `</untrusted` inside it is rewritten as `<\/untrusted`.
 | `close_app` | ALLOW | Closing an app; name | `Closed {name}.` or `Asked {name} to close, but it is still open. It may be asking the owner to save something.` |
 | `open_website` | 5.2 | Opening a web page; host | `Opened {url} in the owner's browser.`; beside Jarvis, the sentence ends as below |
 | `open_file` | 5.4 | Opening a file; path | `Opened {path}.`; beside Jarvis, the sentence ends as below |
+| `call_number` | ASK, every time | Calling a number; target | `Asked Windows to open its app for calls with {name}, {number}. Jarvis can't tell whether the call has begun. The owner may have to press the call button there.` |
 | `system_info` | ALLOW | Checking the PC | see below |
 | `volume` | ALLOW | Sound volume; `{percent} percent` for `set`, otherwise the action | `Volume is {n} percent.` or `Volume is {n} percent, muted.` |
 | `brightness` | ALLOW | Screen brightness; `{percent} percent` for `set`, otherwise the action | `Brightness is {n} percent.` |
@@ -1441,6 +1450,7 @@ Failure texts (status `failed`):
 | `delete_files` | the reasons in 5.5; when some items are there already, `Moved {n} of {m} items to the Recycle Bin, then stopped: {reason} Moved: {names}.` |
 | any file tool | `Windows wouldn't allow that for {path}. It may be open in another program.` `Windows couldn't do that for {path}, because the disk is full.` |
 | `open_website` | `This draft is too long for a web address, which can have 2000 characters. Shorten it. Or leave the text out of the address, and have use_app write it there.`, when an address for `mail.google.com` or `wa.me` is longer than that |
+| `call_number` | `"{target}" isn't a phone number. Nothing was opened.`, for anything but an optional + and 3 to 15 digits, so also for codes with * and #. `Windows couldn't open an app for calls. The owner may have to set one up first, such as Phone Link.` |
 | `run_powershell`, `run_python` | the normal text when the exit code isn't 0; `Stopped after {n} seconds, because it was still running. Part of it may have been done.` and the output so far; `timeout_seconds must be from 1 to 600.` |
 | `set_reminder` | `when must look like 2026-12-24T16:00, or like +20 for 20 minutes from now.` `That time has already passed. It is now {now}.` `The reminder text is too long. Keep it under 200 characters.` `There are already 100 reminders. Cancel some first.` |
 | `plan_job` | the texts of `set_reminder` for the time, `The job is empty.` `The job is too long. Keep it under 2000 characters.` `There are already 30 planned jobs. Cancel some first.` `A planned job can't plan another one. Tell the owner what they could plan.` `Jarvis can't do jobs by itself here. That works only in its window.` |
@@ -1736,6 +1746,7 @@ Every card has a title, rows, blocks, a yes button, "No", and the time left. `vi
 | `open_website` | Open this web page? | Site: host. Why you're asked: reason. With a query or fragment a block "What goes to the site", one line per value, `{name}: {value}`, decoded. Block "Full address" | Yes, open it | "That web page needs your OK. Shall I open it?" |
 | `open_website`, a draft (5.2) | Open this email draft? (Open this WhatsApp draft?) | To: the addresses, for WhatsApp the number with a `+`; without one "You choose in Gmail", "You choose in WhatsApp". Cc, Bcc: if there are any. Subject, only for Gmail: "None" without one. Why you're asked: reason. What happens: "This only opens it. Jarvis asks again before it sends anything." Block "Text", for WhatsApp "Message": all of it, decoded, with its line breaks | Yes, open it | "The draft is on your screen to check. Shall I open it?" |
 | `open_file` | Open this file? | File: path. Warning: reason | Yes, open it | "{file name} could run a program. Shall I open it?", for a web page "{file name} is a web page from somewhere else. Shall I open it?" |
+| `call_number` | Call {name or number}? | Name, if there is one. Number. Why you're asked: "A call reaches another person and can cost money." What happens: "Windows opens its app for calls with this number. Some apps start the call at once." | Yes, call | the line for a card without a question of its own |
 | `read_file` | Read this file? | File. Why you're asked: reason. What happens: "Its text is sent to Anthropic.", for a picture "The picture is sent to Anthropic." | Yes, read it | "That file is outside your own folders. Shall I read it?", or "That file may hold passwords. Shall I read it?" |
 | `write_file`, new | Create this file? (Create this web page? for `.html .htm`, Create this script? for a type that isn't plain text) | File. Why you're asked. Block "Contents" | Yes, create it | "That file goes outside your own folders. Shall I create it?", at home "That's a file for a web page. Shall I create it?", and for a type that isn't plain text "That file could be run as a program. Shall I write it?" |
 | `write_file`, replace | Replace this file? | File. Unless it is a plain-text file at home: Why you're asked. Backup: "The old version is kept in {folder}." If at most 200 lines differ, a block "What changes" of kind `diff` with two lines around each change. Block "New contents" | Yes, replace it | "That replaces a file you already have, and I'd keep a backup. Shall I?" |
