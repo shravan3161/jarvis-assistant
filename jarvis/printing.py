@@ -3,17 +3,20 @@
 from __future__ import annotations
 
 import os
+import subprocess
+from contextlib import suppress
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from jarvis.errors import ToolFailed
-from jarvis.pc.child import child_environment, run_child, work_folder
+from jarvis.pc.child import MOST_MEMORY, Job, child_environment, work_folder
+from jarvis.pc.unseen import start_unseen
 
 if TYPE_CHECKING:
     from jarvis.cancel import CancelToken
     from jarvis.paths import Paths
 
-SECONDS = 60
+SECONDS, END_SECONDS = 60, 5
 IN_PROGRAMS = Path("Microsoft", "Edge", "Application", "msedge.exe")
 OPTIONS = (
     "--headless",
@@ -36,7 +39,7 @@ def print_page(page: str, paths: Paths, token: CancelToken) -> bytes:
         source, target = folder / "page.html", folder / "page.pdf"
         source.write_text(page, encoding="utf-8")
         args = [str(edge), *OPTIONS, f"--user-data-dir={folder / 'edge'}", f"--print-to-pdf={target}", source.as_uri()]
-        run_child(args, folder, child_environment(paths, dry_run=False), SECONDS, token, leaves_nothing=True)
+        _run(args, folder, child_environment(paths, dry_run=False), token)
         try:
             data = target.read_bytes()
         except OSError as error:
@@ -44,6 +47,28 @@ def print_page(page: str, paths: Paths, token: CancelToken) -> bytes:
     if not data.startswith(b"%PDF"):
         raise ToolFailed(FAILED)
     return data
+
+
+def _run(args: list[str], folder: Path, environment: dict[str, str], token: CancelToken) -> None:
+    """Until it is done, its time is over or the owner says stop. Then nothing of it is left."""
+    token.check()
+    job = Job(MOST_MEMORY)
+    try:
+        process = start_unseen(args, job, folder, environment)
+        unregister = token.on_cancel(job.terminate)
+        try:
+            with suppress(subprocess.TimeoutExpired):
+                process.wait(SECONDS)
+        finally:
+            unregister()
+            job.terminate()
+            with suppress(subprocess.TimeoutExpired):
+                process.wait(END_SECONDS)
+    except OSError as error:
+        raise ToolFailed(FAILED) from error
+    finally:
+        job.close()
+    token.check()
 
 
 def _edge() -> Path:

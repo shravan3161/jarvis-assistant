@@ -6,7 +6,6 @@ import json
 import os
 import socket
 import struct
-import subprocess
 import threading
 import time
 import urllib.request
@@ -17,6 +16,7 @@ from typing import Any
 import psutil
 
 from limits import PATIENCE, Family
+from own_desktop import Desktop
 
 EDGE = Path(r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe")
 
@@ -261,15 +261,16 @@ class HeadlessEdge:
         settings = profile / "Default" / "Preferences"
         settings.parent.mkdir(parents=True, exist_ok=True)
         settings.write_text(json.dumps({"download": {"default_directory": str(profile / "downloads"), "prompt_for_download": False}}), encoding="utf-8")
-        self._process = subprocess.Popen([str(EDGE), "--headless=new", "--remote-debugging-port=0", f"--user-data-dir={profile}", "--no-first-run",
+        self._desktop = Desktop()          # where the Explorer doesn't hear of its tabs
+        self._process = self._desktop.start([str(EDGE), "--headless=new", "--remote-debugging-port=0", f"--user-data-dir={profile}", "--no-first-run",
                                           "--no-default-browser-check", "--disable-extensions", "--disable-sync", "--disable-background-networking",
                                           # with as little memory as it can do
                                           "--disable-component-update", "--disable-default-apps", "--in-process-gpu", "--renderer-process-limit=1", "--disable-site-isolation-trials",
-                                          "--disable-features=Translate,msEdgeSidebarV2,OptimizationHints", "--mute-audio", "--force-device-scale-factor=1", *more, "about:blank"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                                          "--disable-features=Translate,msEdgeSidebarV2,OptimizationHints", "--mute-audio", "--force-device-scale-factor=1", *more, "about:blank"], os.getcwd(), dict(os.environ))
         self._family: Family | None = None
         self.tabs: list[Tab] = []
         try:
-            self._family = Family(int(self._process._handle))          # type: ignore[attr-defined]
+            self._family = Family(int(self._process._handle))
             places = profile / "DevToolsActivePort"
             until = time.monotonic() + 30 * PATIENCE
             while not (port := _first_word(places)):
@@ -307,3 +308,4 @@ class HeadlessEdge:
                 pass
         psutil.wait_procs(family, timeout=20)          # on a busy PC Windows takes its time
         self._process.wait(20)
+        self._desktop.close()

@@ -4,7 +4,6 @@ the owner, and it is driven through two pipes, so that no other program can get 
 from __future__ import annotations
 
 import base64
-import ctypes
 import json
 import msvcrt
 import os
@@ -13,12 +12,12 @@ import threading
 import time
 from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import suppress
-from ctypes import wintypes
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from jarvis import log
-from jarvis.pc.child import CREATE_SUSPENDED, Job
+from jarvis.pc.child import Job
+from jarvis.pc.unseen import start_unseen
 
 if TYPE_CHECKING:
     from jarvis.cancel import CancelToken
@@ -119,24 +118,15 @@ class Browser:
             str(program), *FLAGS, f"--user-data-dir={profile}", "--remote-debugging-pipe",
             f"--remote-debugging-io-pipes={theirs[0]},{theirs[1]}", "about:blank",
         ]
-        startup = subprocess.STARTUPINFO(lpAttributeList={"handle_list": theirs})
         try:
-            process = subprocess.Popen(
-                args, startupinfo=startup, close_fds=True,
-                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                creationflags=subprocess.CREATE_NO_WINDOW | CREATE_SUSPENDED | subprocess.BELOW_NORMAL_PRIORITY_CLASS,
+            self._process = start_unseen(
+                args, self._job, handles=theirs, priority=subprocess.BELOW_NORMAL_PRIORITY_CLASS
             )
         except OSError as error:
             raise BrowserGone from error
         finally:
             os.close(to_read)
             os.close(to_write)
-        self._process = process
-        handle = int(process._handle)  # type: ignore[attr-defined]
-        if not self._job.add(handle):
-            process.kill()
-            raise BrowserGone
-        ctypes.WinDLL("ntdll").NtResumeProcess(wintypes.HANDLE(handle))
         threading.Thread(target=self._read, name="site-browser", daemon=True).start()
 
     def _first_page(self) -> str:
