@@ -1,4 +1,7 @@
-"""Which requests a small and cheap model can answer as well, for an owner who has chosen "Auto".
+"""Which requests a quicker and cheaper model can do as well, with "Auto".
+
+"quick" is for greetings, short questions and simple commands such as "play" and "open". "steps" is for messages,
+reminders and a few steps in an app, where a mistake would reach other people. All else is for the chosen model.
 
 It works on the words alone, costs nothing and takes no time. When in doubt it says no: a small thing that the strong
 model does costs a few cents, but a big thing that the small one does costs the owner a good answer.
@@ -7,11 +10,18 @@ model does costs a few cents, but a big thing that the small one does costs the 
 from __future__ import annotations
 
 import re
+from typing import Literal
+
+Kind = Literal["", "quick", "steps"]
 
 MOST_WORDS = 12
 LONGEST_TEXT = 90
 # Above so many tokens the small model would have to read so much anew that nothing is saved.
-LARGEST_TALK = 40_000
+LARGEST_TALK = 60_000
+# The model for the steps costs more, so for that one it is less.
+LARGEST_FOR_STEPS = 40_000
+# A command can have the words of a message in it.
+LONGEST_COMMAND = 300
 
 _GREETING = re.compile(
     r"(?:(?:hey|hi|hello|hiya|yo|good (?:morning|afternoon|evening|night)|thanks|thank you|thank you so much|thanks a lot"
@@ -55,3 +65,55 @@ def is_small(text: str) -> bool:
     if len(re.findall(r"[?？.!।](?=\s|$)", words)) > 1 or re.search(r"https?:|[\\/{}<>=`]|\bwww\.", words):
         return False
     return bool(_LOOKUP.match(words)) and not _WORK.search(words)
+
+
+_POLITE = r"(?:(?:hey|hi|hello|ok|okay|please|so|and|now|jarvis|can you|could you|will you|would you|just)[ ,]+)*"
+# Whoever says one of these wants something made, found out or looked after. Then the chosen model does all of it.
+_HEAVY = re.compile(
+    r"\b(?:make|build|create|design|draw|edit|fix|debug|solve|prove|calculate|plan|code|script|program|function|bug"
+    r"|website|web site|skill|document|report|essay|article|letter|invoice|presentation|powerpoint|ppt|slides?|excel"
+    r"|spreadsheet|word file|pdf|files?|photos?|pictures?|images?|videos? (?:of|about)|attach\w*|research|compare|comparison"
+    r"|analy[sz]e|analysis|review|summari[sz]e|summary|explain|strategy|step by step|e-?mails?|gmail|mails?|delete|remove"
+    r"|uninstall|install|download|move|rename|pay|buy|book|order|transfer|sign in|log ?in|password|shut ?down|restart"
+    r"|reboot|sleep|hibernate|pc|computer|laptop|powershell|python|every (?:day|week|month|hour|morning|evening)|everyone"
+    r"|all (?:my|of)|banao|bana|hatao)\b|https?:|[\\{}<>=`]",
+    re.IGNORECASE,
+)
+_MESSAGE = re.compile(r"\b(?:whats ?app|messages?|msg)\b|^(?:text|dm|reply to) \w", re.IGNORECASE)
+_REMINDER = re.compile(r"(?:remind me|wake me|set (?:an? |the )?(?:reminder|alarm|timer))\b", re.IGNORECASE)
+_PLAY = re.compile(r"(?:play|pause|resume|unpause|skip|next (?:song|track)|previous (?:song|track))\b", re.IGNORECASE)
+_CONTROL = re.compile(
+    r"(?:open|launch|close|switch to|mute|unmute|stop the (?:music|song)|volume|brightness"
+    r"|(?:turn|increase|decrease|raise|lower|reduce|set)(?: (?:up|down))?(?: the)? (?:volume|brightness)"
+    r"|turn (?:it|the (?:volume|brightness|music)) (?:up|down))\b",
+    re.IGNORECASE,
+)
+# What comes behind it is more than one simple command.
+_MORE = re.compile(
+    r"\b(?:and|then|after that|search|find|type|click|press|fill|select|scroll|write|send|tell|read|check|look|go to)\b|[,;]",
+    re.IGNORECASE,
+)
+_SPEAKS_TO_OTHERS = re.compile(r"\b(?:send|tell|write|post|share|reply)\b", re.IGNORECASE)
+
+
+def kind_of(text: str) -> Kind:
+    """Which model is good enough for this request. "": only the one that the owner has chosen."""
+    if is_small(text):
+        return "quick"
+    words = " ".join(text.replace("’", "'").split())
+    if not words or "\n" in text.strip() or len(words) > LONGEST_COMMAND or is_heavy(words):
+        return ""
+    command = re.sub(rf"^{_POLITE}", "", words, flags=re.IGNORECASE)
+    if _MESSAGE.search(command) or _REMINDER.match(command):
+        return "steps"
+    if _PLAY.match(command):
+        # "And" can be in the name of a song or a band.
+        return "steps" if _SPEAKS_TO_OTHERS.search(command) else "quick"
+    if _CONTROL.match(command):
+        return "steps" if _MORE.search(command) else "quick"
+    return ""
+
+
+def is_heavy(text: str) -> bool:
+    """Whether something in it asks for real work or for special care."""
+    return bool(_HEAVY.search(text))

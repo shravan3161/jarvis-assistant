@@ -6,12 +6,13 @@ nothing before the running request is ever altered: Claude checks both.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any, Literal
 
 from jarvis.brain.mind import Request
 from jarvis.brain.prompts import COMPACTION_INSTRUCTIONS, context_block
 from jarvis.safety.untrusted import MARK
+from jarvis.settings import lower_effort
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -58,6 +59,7 @@ class Conversation:
         self.container: str | None = None
         self._model = model
         self._effort = effort
+        self._most_effort = ""
         self._system = system
         self._tools = tools
         self._plain = plain
@@ -71,8 +73,12 @@ class Conversation:
         blocks = (block for message in self.messages for block in message["content"])
         return not self.is_mixed and not any(map(_is_by_others, blocks))
 
-    def use(self, model: str) -> None:
-        """Goes on with another model. Everything else in front of the next message stays as it is, to the letter."""
+    def use(self, model: str, most_effort: str = "") -> None:
+        """Goes on with another model. Everything else in front of the next message stays as it is, to the letter.
+
+        most_effort: it thinks no harder than that. For one model it has to be the same every time, because Claude keeps
+        what it has read for each model and effort. "": as hard as the conversation began."""
+        self._most_effort = most_effort
         if model != self._model:
             self._model = model
             self.container = None
@@ -155,7 +161,7 @@ class Conversation:
     def to_request(self) -> Request:
         return Request(
             model=self._model,
-            effort=self._effort,
+            effort=lower_effort(self._effort, self._most_effort),
             system=self._system,
             messages=list(self.messages),
             tools=self._tools,
@@ -167,11 +173,16 @@ class Conversation:
             container=self.container,
         )
 
+    def ahead_for(self, model: str, most_effort: str = "") -> Request:
+        """What the next request begins with, if this model gets it."""
+        return replace(self.to_request(), model=model, effort=lower_effort(self._effort, most_effort))
+
     def without_extras(self) -> Conversation:
         """The same conversation in plain mode. This works only before the first reply, which is bound to the extras."""
         plain = Conversation(
             model=self._model, effort=self._effort, system=self._system, tools=self._tools, plain=True
         )
+        plain._most_effort = self._most_effort
         plain.messages = list(self.messages)
         plain._request_start = self._request_start
         plain.is_mixed = self.is_mixed

@@ -12,11 +12,21 @@ import os
 import sys
 from collections import Counter, defaultdict
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 TOP = 5
 SLOW_TOOL = 10.0  # seconds on average
 OFTEN_FAILS = 0.25  # of the calls, from three calls on
+NOT_FAILED = {"done", "stopped", "declined", "timeout"}  # the last three are the owner's doing
+
+
+class Call(NamedTuple):
+    """sec: what the PC took, without the time in which a card waited for the owner."""
+
+    name: str
+    sec: float
+    waited: float
+    failed: bool
 
 
 def default_file() -> Path:
@@ -32,20 +42,32 @@ def read(file: Path) -> tuple[list[dict[str, Any]], int]:
             continue
         try:
             raw = json.loads(line)
+            tools = [call_of(t) for t in raw["tools"]]
+            # Cards can be open at the same time as others, so the sum isn't always what the turn has waited.
+            waited = min(float(raw.get("approval_wait_sec", 0.0)), float(raw["total_sec"]))
             turns.append(
                 {
                     "timestamp": str(raw["timestamp"]),
                     "model": str(raw["model"]),
                     "steps": int(raw["steps"]),
-                    "sec": float(raw["total_sec"]),
+                    "sec": float(raw["total_sec"]) - waited,
+                    "waited": waited,
+                    "knows_waits": "approval_wait_sec" in raw,
                     "cost": float(raw["estimated_cost"]),
                     "status": str(raw["status"]),
-                    "tools": [(str(t["name"]), float(t["sec"]), bool(t["ok"])) for t in raw["tools"]],
+                    "tools": tools,
                 }
             )
         except (ValueError, KeyError, TypeError):
             bad += 1
     return turns, bad
+
+
+def call_of(raw: dict[str, Any]) -> Call:
+    """Older lines don't say how long a card was open, nor whether the owner had stopped the call."""
+    waited = float(raw.get("approval_wait_sec", 0.0))
+    failed = raw["status"] not in NOT_FAILED if "status" in raw else not raw["ok"]
+    return Call(str(raw["name"]), max(float(raw["sec"]) - waited, 0.0), waited, failed)
 
 
 def table(title: str, heads: list[str], rows: list[list[str]]) -> None:
@@ -61,28 +83,32 @@ def table(title: str, heads: list[str], rows: list[list[str]]) -> None:
 
 def turn_rows(turns: list[dict[str, Any]]) -> list[list[str]]:
     return [
-        [t["timestamp"][:19].replace("T", " "), f"{t['sec']:.1f}", f"${t['cost']:.4f}", str(t["steps"]), t["model"], t["status"]]
+        [t["timestamp"][:19].replace("T", " "), f"{t['sec']:.1f}", f"{t['waited']:.1f}", f"${t['cost']:.4f}", str(t["steps"]), t["model"], t["status"]]
         for t in turns
     ]
 
 
-def hints(turns: list[dict[str, Any]], tools: dict[str, list[tuple[float, bool]]]) -> list[str]:
+def hints(turns: list[dict[str, Any]], tools: dict[str, list[Call]]) -> list[str]:
     found = []
-    for name, calls in sorted(tools.items(), key=lambda item: -sum(sec for sec, _ in item[1])):
-        average = sum(sec for sec, _ in calls) / len(calls)
-        failed = sum(not ok for _, ok in calls)
+    for name, calls in sorted(tools.items(), key=lambda item: -sum(call.sec for call in item[1])):
+        average = sum(call.sec for call in calls) / len(calls)
+        failed = sum(call.failed for call in calls)
         if average > SLOW_TOOL:
-            found.append(f"{name} takes {average:.1f} s on average ({len(calls)} calls). That includes waiting for your yes on a card.")
+            found.append(f"{name} takes {average:.1f} s on average ({len(calls)} calls).")
         if len(calls) >= 3 and failed / len(calls) >= OFTEN_FAILS:
-            found.append(f"{name} didn't succeed in {failed} of {len(calls)} calls.")
+            found.append(f"{name} failed in {failed} of {len(calls)} calls.")
     small = [t for t in turns if "opus" in t["model"].lower() and t["steps"] <= 1]
     if small:
         cost = sum(t["cost"] for t in small)
-        found.append(f'Opus did {len(small)} turns with at most one step, for ${cost:.4f}. "Auto" in the list of models lets a cheaper one do the simplest.')
-    total, in_tools = sum(t["sec"] for t in turns), sum(sec for t in turns for _, sec, _ in t["tools"])
+        found.append(f'Opus did {len(small)} turns with at most one step, for ${cost:.4f}. "Auto" in the list of models lets quicker ones do what is small.')
+    total, in_tools = sum(t["sec"] for t in turns), sum(call.sec for t in turns for call in t["tools"])
     if total:
         share = min(in_tools / total, 1)
         found.append(f"{share:.0%} of the time went into tools, and {1 - share:.0%} into Claude thinking and writing.")
+    if waited := sum(t["waited"] for t in turns):
+        found.append(f"Cards waited {waited:.1f} s for your answer in all. The times here leave that out.")
+    if old := sum(not t["knows_waits"] for t in turns):
+        found.append(f"{old} older turns don't say how long a card was open. Their times have it in them, and a call that you stopped counts as failed.")
     return found
 
 
@@ -100,23 +126,23 @@ def main() -> int:
     ended = Counter(t["status"] for t in turns)
     print(f"Jarvis: speed and cost, {turns[0]['timestamp'][:10]} to {turns[-1]['timestamp'][:10]}")
     print(f"\n  Turns logged   {len(turns)} ({', '.join(f'{n} {status}' for status, n in ended.most_common())})")
-    print(f"  Average time   {seconds / len(turns):.1f} s")
+    print(f"  Average time   {seconds / len(turns):.1f} s, and {sum(t['waited'] for t in turns) / len(turns):.1f} s waiting for your answer on a card")
     print(f"  Average cost   ${cost / len(turns):.4f}")
     print(f"  Total cost     ${cost:.4f}")
     if bad:
         print(f"  Left out       {bad} lines that couldn't be read")
 
-    tools: dict[str, list[tuple[float, bool]]] = defaultdict(list)
+    tools: dict[str, list[Call]] = defaultdict(list)
     for turn in turns:
-        for name, sec, ok in turn["tools"]:
-            tools[name].append((sec, ok))
-    slowest = sorted(tools.items(), key=lambda item: -sum(sec for sec, _ in item[1]) / len(item[1]))[:TOP]
+        for call in turn["tools"]:
+            tools[call.name].append(call)
+    slowest = sorted(tools.items(), key=lambda item: -sum(call.sec for call in item[1]) / len(item[1]))[:TOP]
     table(
         f"Top {TOP} slowest tools",
-        ["Tool", "Avg s", "Max s", "Calls"],
-        [[n, f"{sum(s for s, _ in c) / len(c):.1f}", f"{max(s for s, _ in c):.1f}", str(len(c))] for n, c in slowest],
+        ["Tool", "Avg s", "Max s", "Avg wait for you", "Calls"],
+        [[n, f"{sum(x.sec for x in c) / len(c):.1f}", f"{max(x.sec for x in c):.1f}", f"{sum(x.waited for x in c) / len(c):.1f}", str(len(c))] for n, c in slowest],
     )
-    heads = ["When", "Sec", "Cost", "Steps", "Model", "Status"]
+    heads = ["When", "Sec", "Wait for you", "Cost", "Steps", "Model", "Status"]
     table(f"Top {TOP} slowest turns", heads, turn_rows(sorted(turns, key=lambda t: -t["sec"])[:TOP]))
     table(f"Top {TOP} most expensive turns", heads, turn_rows(sorted(turns, key=lambda t: -t["cost"])[:TOP]))
     print("\nBiggest Bottlenecks")

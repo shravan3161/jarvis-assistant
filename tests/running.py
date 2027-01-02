@@ -251,7 +251,7 @@ class Jarvis:
     at_once: small commands are carried out without Claude, as in the real app. Most tests are about what Claude does with them.
     takes_orders: what the owner has ordered themselves is done without a question, as in the real app. Most tests are about the questions."""
 
-    def __init__(self, base: Path, fake: FakeClaude, patch: pytest.MonkeyPatch, *, voice: str = "recorded", key: str | None = "", settings: Any = None,
+    def __init__(self, base: Path, fake: FakeClaude, patch: pytest.MonkeyPatch, *, voice: str = "recorded", auto: bool = False, key: str | None = "", settings: Any = None,
                  start: bool = True, more: dict[str, str] | None = None, at_once: bool = False, takes_orders: bool = False) -> None:
         self.fake = fake
         self.root = base / "root"
@@ -276,6 +276,9 @@ class Jarvis:
             self._stand_ins(patch)
         from jarvis.app import App
         self.app = App(self.env, window=voice != "none", at_once=at_once, takes_orders=takes_orders)
+        if not auto:
+            # The words of most tests, such as "play note", would go to a quicker model. They are about the chosen one.
+            self.app._choice.is_auto = False
         self.app.bus.subscribe(self._got)
         self.stopped = False
         if start:
@@ -420,7 +423,7 @@ class StubTools:
 class LoneBrain:
     """A Brain with a real client, a real SpeechFeed and the fake Claude, and nothing else of the app."""
 
-    def __init__(self, fake: FakeClaude, tools: Any, *, max_calls: int = 40, now: Callable[[], datetime] | None = None) -> None:
+    def __init__(self, fake: FakeClaude, tools: Any, *, max_calls: int = 40, now: Callable[[], datetime] | None = None, auto: bool = False) -> None:
         from jarvis.brain.claude.client import ClaudeClient
         from jarvis.brain.cost import Meter
         from jarvis.brain.loop import Brain
@@ -431,7 +434,7 @@ class LoneBrain:
         self.events, self.said, self.ended = Events(), [], []
         self.said_at: list[float] = []
         self.meter = Meter()
-        settings = Settings("claude-opus-5-6", "medium", 0.5, 95, True, True)
+        settings = Settings("claude-opus-5-6", "high" if auto else "medium", 0.5, 95, True, True, model_auto=auto)
         self.brain = Brain(settings=settings, choice=ModelChoice(settings, lambda changes: None), make_system=lambda: "You are Jarvis.", meter=self.meter,
                            speech=SpeechFeed(self._say), emit=self.events.add, now=now or (lambda: datetime.now().astimezone()),
                            on_finished=self._finished, max_calls=max_calls)

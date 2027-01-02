@@ -37,19 +37,27 @@ class ToolTimes:
         self._open: dict[str, tuple[dict[str, Any], float]] = {}
 
     def start(self, call_id: str, name: str) -> None:
-        call = {"name": name, "sec": 0.0, "ok": False}
+        call = {"name": name, "sec": 0.0, "approval_wait_sec": 0.0, "ok": False, "status": "stopped"}
         self._calls.append(call)
         self._open[call_id] = call, time.monotonic()
 
-    def end(self, call_id: str, ok: bool) -> None:
+    def end(self, call_id: str, ok: bool, status: str = "", waited: float = 0.0) -> None:
+        """status: how it ended, because one that the owner has stopped or declined hasn't failed. waited: how much of the
+        time a card was open. "sec" has that in it too."""
         if call_id in self._open:
             call, since = self._open.pop(call_id)
-            call |= {"sec": round(time.monotonic() - since, 2), "ok": ok}
+            seconds = time.monotonic() - since
+            call |= {
+                "sec": round(seconds, 2),
+                "approval_wait_sec": round(min(waited, seconds), 2),
+                "ok": ok,
+                "status": status or ("done" if ok else "failed"),
+            }
 
     def all(self) -> list[dict[str, Any]]:
         """Also ends what never came to an end, such as a search that was cut off."""
         for call_id in list(self._open):
-            self.end(call_id, ok=False)
+            self.end(call_id, ok=False, status="stopped")
         return self._calls
 
 
@@ -73,6 +81,7 @@ def write_turn(
             "model": model,
             "steps": len(tools),
             "total_sec": round(seconds, 2),
+            "approval_wait_sec": round(sum(call["approval_wait_sec"] for call in tools), 2),
             "tools": tools,
             "estimated_cost": round(dollars, 6),
             "status": STATUS.get(ended, "error"),

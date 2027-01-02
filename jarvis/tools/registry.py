@@ -112,7 +112,8 @@ class Outcome:
 
     nothing_done: it was stopped at its card, before it had done anything. has_acted: it has changed something, or may
     have, however it ended. is_task: it was there to do something, and not only to look. goes_on: what it began goes on
-    beside the conversation, and has an ending of its own. made: the files that came out of it.
+    beside the conversation, and has an ending of its own. made: the files that came out of it. asked_seconds: how long it
+    has waited for the owner at its cards.
     """
 
     status: Status
@@ -123,6 +124,7 @@ class Outcome:
     is_task: bool = False
     goes_on: bool = False
     made: tuple[Path, ...] = ()
+    asked_seconds: float = 0.0
 
 
 def _nothing_said() -> list[str]:
@@ -186,6 +188,8 @@ class Services:
     # Set when the work goes on beside the conversation, and the files that were made. Each call has its own, too.
     goes_on: threading.Event = field(default_factory=threading.Event)
     made: list[Path] = field(default_factory=list)
+    # How long each card of this call was open. Each call has its own.
+    waits: list[float] = field(default_factory=list)
 
     def __post_init__(self) -> None:
         if self.viewer is None:
@@ -194,6 +198,14 @@ class Services:
     def is_ordered(self, ruling: Ruling) -> bool:
         """Whether the owner has asked for just that in their own words."""
         return bool(ruling.order) and is_ordered(ruling.order, self.said(), self.is_alone())
+
+    def ask(self, card: Card) -> Answer:
+        """Shows a card, and notes how long the owner took."""
+        since = time.monotonic()
+        try:
+            return self.approvals.ask(card, self.token)
+        finally:
+            self.waits.append(time.monotonic() - since)
 
     def require(self, ruling: Ruling, card: Callable[[Level], Card]) -> Answer:
         """Goes on only when the rules or the owner allow it. Every tool calls this before its first effect."""
@@ -204,7 +216,7 @@ class Services:
             log.event("ordered", what=ruling.order)
         elif ruling.level == Level.ASK:
             question = card(ruling.level)
-            answer = self.approvals.ask(question, self.token)
+            answer = self.ask(question)
             if answer in ("no", "timeout", "stopped"):
                 raise Declined(answer, no_answer(question.minutes) if answer == "timeout" else "")
         self.token.check()
@@ -239,7 +251,7 @@ class ToolBox:
         _, detail = self.label(name, args)
         started = time.monotonic()
         own = replace(
-            self._services, token=token, has_acted=threading.Event(), goes_on=threading.Event(), made=[]
+            self._services, token=token, has_acted=threading.Event(), goes_on=threading.Event(), made=[], waits=[]
         )
         status, result = self._call(name, args, own)
         known_name = name if name in self._homes else "unknown"
@@ -253,6 +265,7 @@ class ToolBox:
             is_task=isinstance(args, dict) and not _only_looks(name, args),
             goes_on=own.goes_on.is_set(),
             made=tuple(own.made),
+            asked_seconds=sum(own.waits),
         )
 
     def _call(self, name: str, args: Any, own: Services) -> tuple[Status, Any]:

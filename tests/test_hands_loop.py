@@ -1257,3 +1257,40 @@ def test_what_really_plays_is_told(music: HandsBench) -> None:
     music.hand.open_windows[0].change("Play Knife Prty by Deftones", name="Pause Knife Prty by Deftones")
     music.hand.is_ended = False
     assert said(music.bench.run("play_on_spotify", song="Knife Prty", artist="Deftones")) == spotify.PLAYED_ALREADY
+
+
+def test_the_button_in_the_row_of_a_song_is_pressed(music: HandsBench) -> None:
+    row = control("entry", "Play Knife Prty by Deftones", depth=1, can=("press",))
+    for name in ("Play Knife Prty by Deftones", "Play"):
+        inside = control("button", name, depth=2)
+        others = [replace(one, number=number) for number, one in enumerate((row, inside, control("button", "Play", depth=1)), 1)]
+        assert spotify.button_for(others, "Knife Prty", "Deftones") == others[1]
+    alone = [replace(row, number=1), replace(control("button", "Play", depth=1), number=2)]
+    assert spotify.button_for(alone, "Knife Prty", "Deftones") == alone[0], "the button behind it belongs to something else"
+
+
+def test_the_window_is_not_read_again_after_play(music: HandsBench) -> None:
+    music.hand.open_windows[0].add(control("button", "Play Knife Prty by Deftones"))
+    assert music.bench.run("play_on_spotify", song="Knife Prty", artist="Deftones").status == "done"
+    assert music.hand.readings == 1
+
+
+def test_a_program_that_is_still_starting_gets_a_second_try(monkeypatch: pytest.MonkeyPatch) -> None:
+    """One reading can hang for as long as Windows lets it. The helper then says that it is still there, and tries again."""
+    from jarvis.hands import automation, doing
+    clock, signs, tries = [0.0], [], []
+    monkeypatch.setattr(doing, "time", SimpleNamespace(monotonic=lambda: clock[0], sleep=lambda seconds: None))
+    monkeypatch.setattr(doing.desk, "is_open", lambda handle: True)
+
+    def read_window(handle: int, with_all: bool) -> str:
+        tries.append(handle)
+        if len(tries) == 1:
+            clock[0] += automation.ANSWER_MS / 1000
+            problem = automation.ControlProblem.__new__(automation.ControlProblem)
+            problem.kind = "silent"
+            raise problem
+        return "window"
+
+    hands = doing.Hands.__new__(doing.Hands)
+    hands._automation, hands.on_doing = SimpleNamespace(read_window=read_window), signs.append
+    assert hands._read(1) == "window" and len(tries) == 2 and signs == [""]

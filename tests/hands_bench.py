@@ -137,7 +137,7 @@ class FakeHand:
         window, intruder, self.intruder = self.here.window, self.intruder, ""
         return View(window, window.title, self.here.address, tuple(self.here.as_read().values()), intruder, self.chooses_file)
 
-    def press(self, number: int, expected: Expected) -> Done:
+    def press(self, number: int, expected: Expected, hurry: bool = False) -> Done:
         return self._take("press", number, expected)
 
     def choose(self, number: int, option: str, expected: Expected) -> Done:

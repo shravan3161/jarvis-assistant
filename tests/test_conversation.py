@@ -1073,3 +1073,12 @@ def test_f12_a_long_reply_arrives_whole(jarvis: Callable[..., Jarvis]) -> None:
     j = jarvis()
     turn = j.ask("play long", seconds=60)
     assert turn.shown == [LONG_TEXT.strip()] and len(turn.of("reply_text")) > 100
+
+
+def test_auto_gives_each_request_to_the_right_model(brain: Callable[..., Any]) -> None:
+    b = brain(StubTools(system_info=lambda args, token: "fine"), auto=True)
+    for words in ("play note", "say text Priya", "message Priya hello"):
+        b.ask(words)
+    used = [(body["model"], body["output_config"]["effort"]) for body in b.bodies if body.get("max_tokens")]
+    assert used[:2] == [("claude-haiku-5-5", "low")] * 2, "both calls of a request with a tool"
+    assert used[2:] == [("claude-opus-5-6", "high"), ("claude-sonnet-5-6", "medium")]

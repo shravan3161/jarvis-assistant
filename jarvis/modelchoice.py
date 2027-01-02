@@ -1,6 +1,6 @@
 """Which model thinks for Jarvis, which one did before, and the way back.
 
-With "Auto" the chosen model keeps all real work, and a cheap one may answer greetings and short questions (brain/route.py).
+With "Auto", which is the standard, the chosen model keeps all real work, and quicker ones do what is small (brain/route.py).
 """
 
 from __future__ import annotations
@@ -21,7 +21,7 @@ AUTO = "auto"
 class ModelChoice:
     """before: the model to go back to, or "" if there is none. is_new: the present one hasn't answered yet.
 
-    is_auto: a cheap model may answer what is small.
+    is_auto: quicker models may do what is small.
 
     Whoever needs the model asks here when they need it. Can be used from any thread.
     """

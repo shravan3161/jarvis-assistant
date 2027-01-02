@@ -13,16 +13,16 @@ import time
 from collections import deque
 from collections.abc import Callable, Iterator, Sequence
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from pathlib import PureWindowsPath
 from typing import TYPE_CHECKING, Any, Literal
 
 from jarvis import log
 from jarvis.brain.history import Action, Conversation, replayable, tool_calls, visible_text
-from jarvis.brain.mind import BlockEnd, BlockStart, CallFailed, TextDelta, quick_model
+from jarvis.brain.mind import BlockEnd, BlockStart, CallFailed, TextDelta, model_for_steps, quick_model
 from jarvis.brain.problems import problem, problem_from
 from jarvis.brain.ready import Ready
-from jarvis.brain.route import LARGEST_TALK, is_small
+from jarvis.brain.route import LARGEST_FOR_STEPS, LARGEST_TALK, is_heavy, kind_of
 from jarvis.brain.sources import collect_sources
 from jarvis.brain.turn import Steps, Turn
 from jarvis.cancel import Cancelled, CancelToken
@@ -53,6 +53,8 @@ if TYPE_CHECKING:
 Ended = Literal["normal", "step_limit", "stopped", "problem"]
 
 MOST_CALLS = 40
+# How hard the quicker models think that "Auto" gives the small requests to
+QUICK_EFFORT, STEPS_EFFORT = "low", "medium"
 MOST_PAUSES = 5
 # What took this long gets a line below the reply with its time. What is quicker the reply itself confirms.
 LONG_WORK = 10.0
@@ -214,7 +216,7 @@ class Brain:
         self.model = choice.model
         # The one that the owner has chosen. What works beside the conversation, such as on a website, takes this one.
         self.main_model = choice.model
-        # With "Auto" a cheap model may answer what is small, until it has once turned a request down.
+        # With "Auto" quicker models may do what is small, until one has once turned a request down.
         self._may_be_quick = True
         self._answers_a_question = False
         # Whether the last reply asks the owner something. What they say next may be the answer.
@@ -491,7 +493,7 @@ class Brain:
         self._steps.start(call["id"], *self._toolbox.label(call["name"], call["input"]))
         request.times.start(call["id"], call["name"])
         outcome = self._toolbox.run(call, request.token)
-        request.times.end(call["id"], outcome.status == "done")
+        request.times.end(call["id"], outcome.status == "done", outcome.status, outcome.asked_seconds)
         self._steps.end(call["id"], STEP_STATUS.get(outcome.status, outcome.status))
         result = visible_text(outcome.content)
         if outcome.status == "stopped" or (outcome.status == "done" and result.startswith(command.only_if)):
@@ -513,16 +515,34 @@ class Brain:
         if not self._talk:
             self._talk = _Talk(self._new_history(self._toolbox))
         self.model = self._model_for(self._talk, request)
-        self._talk.history.use(self.model)
+        self._talk.history.use(self.model, self._most_effort(self.model))
         return self._talk
 
     def _model_for(self, talk: _Talk, request: _Request) -> str:
-        """The one that the owner has chosen. With "Auto", a cheap one for a greeting or a short question of its own."""
-        belongs_to_more = request.attached or request.planned or request.goes_on or self._answers_a_question
-        if not self._is_auto or belongs_to_more or talk.size > LARGEST_TALK or not is_small(request.text):
+        """The one that the owner has chosen. With "Auto", a quicker one for what is small and stands on its own."""
+        if not self._is_auto or request.attached or request.planned or request.goes_on:
             return self.main_model
-        log.event("route", model=quick_model())
-        return quick_model()
+        quick, steps = quick_model(), model_for_steps(self.main_model)
+        if self._answers_a_question:
+            # Such as the words of a message. Whoever asked for them for something small can also do it. If the chosen
+            # model has asked, it may be about a bigger task.
+            kind = "steps" if self.model in {quick, steps} - {self.main_model} and not is_heavy(request.text) else ""
+        else:
+            kind = kind_of(request.text)
+        if kind == "quick" and talk.size <= LARGEST_TALK:
+            model = quick
+        elif kind == "steps" and talk.size <= LARGEST_FOR_STEPS:
+            model = steps
+        else:
+            return self.main_model
+        log.event("route", model=model)
+        return model
+
+    def _most_effort(self, model: str) -> str:
+        """The owner's choice of the effort is for the model that they have chosen. The quicker ones need no more."""
+        if model == self.main_model:
+            return ""
+        return QUICK_EFFORT if model == quick_model() else STEPS_EFFORT
 
     @property
     def _is_auto(self) -> bool:
@@ -546,14 +566,16 @@ class Brain:
             return None
         history = talk.history if talk else self._new_history(toolbox)
         # Reading ahead is most of what a short talk costs, so with "Auto" the strong model reads only when it has work.
-        return replace(history.to_request(), model=quick_model() if self._is_auto else self._choice.model)
+        if self._is_auto and quick_model() != self._choice.model:
+            return history.ahead_for(quick_model(), QUICK_EFFORT)
+        return history.ahead_for(self._choice.model)
 
     def _call(self, talk: _Talk, request: _Request) -> Reply:
         try:
             reply = self._send(talk, request)
         except CallFailed as failed:
             if self.model != self.main_model and not request.replies and failed.code in TURNED_DOWN:
-                # The cheap model can't be used with this account, so the chosen one does everything until the next start.
+                # The quicker model can't be used with this account, so the chosen one does everything until the next start.
                 self._may_be_quick, self.model = False, self.main_model
                 talk.history.use(self.model)
                 return self._call(talk, request)
@@ -724,7 +746,7 @@ class Brain:
                 if why_not:
                     continue
                 for call, outcome in self._outcomes(group, request.token):
-                    request.times.end(call["id"], outcome.status == "done")
+                    request.times.end(call["id"], outcome.status == "done", outcome.status, outcome.asked_seconds)
                     self._steps.end(call["id"], STEP_STATUS.get(outcome.status, outcome.status))
                     results[call["id"]] = _result(call, _content_of(outcome))
                     if outcome.is_task:

@@ -67,9 +67,9 @@ KNOWN = {
     "claude-sonnet-4-6": Known(Price(3, 15, 0.30, 3.75, 6), shows_notes=False),
     "claude-haiku-4-5": Known(Price(1, 5, 0.10, 1.25, 2), shows_notes=False),
 }
-# What answers greetings and short questions when the owner has chosen "Auto"
+# What answers short questions and does simple commands with "Auto"
 QUICK = "claude-haiku-5-5"
-# What takes the steps in other apps. It also sends messages there, so the cheapest one isn't good enough.
+# What takes the steps in other apps, and with "Auto" also messages and reminders. It also sends messages there, so the cheapest one isn't good enough.
 STEPS = "claude-sonnet-5-6"
 UNKNOWN = Known(OPUS_5_6, about="New. Jarvis hasn't been tried with it yet, so test it first.")
 LARGE = 100_000

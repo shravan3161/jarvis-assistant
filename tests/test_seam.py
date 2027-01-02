@@ -164,7 +164,7 @@ def choice(**values: Any) -> tuple[Any, list[dict[str, Any]]]:
     from jarvis.modelchoice import ModelChoice
     from jarvis.settings import Settings
     saved: list[dict[str, Any]] = []
-    return ModelChoice(Settings(**values), saved.append), saved
+    return ModelChoice(Settings(**{"model_auto": False} | values), saved.append), saved
 
 
 def test_q11_and_q12_there_and_back() -> None:

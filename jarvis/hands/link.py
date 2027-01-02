@@ -176,7 +176,9 @@ class Hand(Protocol):
         """None: the window has closed, and there is no other one to go on in."""
         ...
 
-    def press(self, number: int, expected: Expected) -> Done: ...
+    def press(self, number: int, expected: Expected, hurry: bool = False) -> Done:
+        """hurry: doesn't wait long for the owner to leave the window alone."""
+        ...
 
     def choose(self, number: int, option: str, expected: Expected) -> Done: ...
 
@@ -218,8 +220,8 @@ class Helper:
         view = self._ask("read", LOOKING_SECONDS)
         return view_from(view) if view else None
 
-    def press(self, number: int, expected: Expected) -> Done:
-        return self._step("press", number=number, expected=expected)
+    def press(self, number: int, expected: Expected, hurry: bool = False) -> Done:
+        return self._step("press", number=number, expected=expected, hurry=hurry)
 
     def choose(self, number: int, option: str, expected: Expected) -> Done:
         return self._step("choose", number=number, option=option, expected=expected)

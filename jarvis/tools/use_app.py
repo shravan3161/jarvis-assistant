@@ -14,7 +14,7 @@ if TYPE_CHECKING:
 def tools(s: Services) -> list[Any]:
     @tool
     def use_app(app: str, task: str) -> str:
-        """Work in the window of another app, or on a web page in the owner's browser: read what is there, press buttons, choose from lists and fill in fields. Use it only when no other tool can do the job. The app or page has to be open already. The owner is asked once for each app or site that they haven't named, and again right before anything is deleted, installed or agreed to, and before anything is sent or saved on a site that they haven't said themselves. It can't sign in, pay, choose files, or use passwords and codes.
+        """Work in the window of another app, or on a web page in the owner's browser: read what is there, press buttons, choose from lists and fill in fields. Use it only when no other tool can do the job. The app or page has to be open already. The owner is asked once for each app or site that they haven't named, and again right before anything is deleted, installed or agreed to, and before anything is sent or saved on a site that they haven't said themselves. It can't sign in, pay, choose files, or use passwords and codes. In a browser it sees only the page, so it can't open a tab or type an address: use open_website for that.
 
         Args:
             app: The app's name, such as "Outlook", or part of the title of its window, such as "WhatsApp".

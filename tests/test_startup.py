@@ -66,7 +66,7 @@ def test_a10_settings_after_a_restart(jarvis: Callable[..., Jarvis]) -> None:
     j.ask("say hello")
     written = json.loads(j.paths.settings_file.read_text())
     assert written == {"model": "claude-opus-5-6", "effort": "medium", "wake_threshold": 0.3, "voice_speaker": 95, "mic_on": True, "voice_on": True,
-                       "voice_service": "auto", "voice_id": "", "voice_name": "", "voice_model": "eleven_flash_v2_5", "language": "auto", "model_before": "", "model_is_new": False, "model_auto": False,
+                       "voice_service": "auto", "voice_id": "", "voice_name": "", "voice_model": "eleven_flash_v2_5", "language": "auto", "model_before": "", "model_is_new": False, "model_auto": True,
                        "keep_talks": True, "morning_briefing": True, "warnings": True}
     assert (j.bodies[-1]["model"], j.bodies[-1]["output_config"]["effort"], j.speaker.voice_speaker, j.voices[0].parts["wake_threshold"]) == (
         "claude-opus-5-6", "medium", 95, 0.3)

@@ -44,7 +44,7 @@ class Settings:
     warnings: bool = True
     model_before: str = ""
     model_is_new: bool = False
-    model_auto: bool = False
+    model_auto: bool = True
 
 
 def _is_number(value: Any) -> bool:
@@ -137,6 +137,11 @@ def save_values(path: Path, values: dict[str, Any]) -> None:
                 r"Your choice couldn't be saved, because data\settings.json can't be read right now."
             ) from None
         write_json(path, before | values)
+
+
+def lower_effort(effort: str, most: str) -> str:
+    """effort, but no more than most. most: "" if there is no limit."""
+    return min(effort, most, key=EFFORTS.index) if most else effort
 
 
 def model_name(model: str) -> str:

@@ -2756,7 +2756,7 @@ Written with the defaults at the first start, so that there is something to edit
 | `model` | `^claude-[a-z0-9.-]+$` | `"claude-opus-5-6"` | the model for everything; chosen in the window with the button Model (FEATURE-6, 5.4) |
 | `model_before` | the same, or `""` | `""` | the one to go back to |
 | `model_is_new` | `true` or `false` | `false` | the model hasn't answered yet |
-| `model_auto` | `true` or `false` | `false` | "Auto": the cheapest model answers greetings and short questions, `model` does everything else |
+| `model_auto` | `true` or `false` | `true` | "Auto": the cheapest model does short questions and simple commands, the one for steps does messages and reminders, `model` does everything else |
 | `effort` | `"low"`, `"medium"`, `"high"`, `"xhigh"`, `"max"` | `"medium"` | how hard it thinks in a conversation |
 | `wake_threshold` | 0.1 to 0.9 | `0.3` | higher: fewer false alarms, and a clearer "Hey Jarvis" is needed |
 | `voice_speaker` | 0 to 108 | `95` | the voice; 23 is deeper |

@@ -38,10 +38,13 @@ PAGE_SECONDS, FRONT_SECONDS = 2.0, 5.0
 NO_PAGE_YET = ("", "about:blank")
 ROOT_CLASS = "BrowserRootView"
 NAMES_SECONDS = 5.0
-READ_SECONDS = 12.0
+# One try can take automation.ANSWER_MS. This has to be longer, or a program that is still starting gets only one.
+READ_SECONDS = 25.0
 
 # The owner is using the window: how long after the last key, and how long Jarvis waits for them.
 IN_USE_SECONDS, LONGEST_USE_SECONDS = 2.0, 30.0
+# The same for a press that the owner has just asked for and that leaves their cursor and their text alone.
+SHORTEST_USE_SECONDS = 1.5
 STILL_SECONDS = 20.0
 CURSOR_SECONDS = 2.0
 # Windows doesn't always let the window come to the front at once.
@@ -104,8 +107,8 @@ class Hands:
                 self._go_on()
         return None
 
-    def press(self, number: int, expected: Expected) -> Done:
-        node = self._ready(number, "press", expected)
+    def press(self, number: int, expected: Expected, hurry: bool = False) -> Done:
+        node = self._ready(number, "press", expected, hurry)
         return self._act(number, lambda: _press(node, self._reader.windows.get(number, 0)))
 
     def choose(self, number: int, option: str, expected: Expected) -> Done:
@@ -228,6 +231,8 @@ class Hands:
         while not has_two_names(root := self._read(handle)) and desk.takes_input(handle):
             if time.monotonic() > until:
                 raise HandProblem("empty")
+            # Jarvis ends a helper that says nothing for too long.
+            self.on_doing("")
             time.sleep(PAUSE)
         return root
 
@@ -242,12 +247,13 @@ class Hands:
                     raise _Closed from problem
                 if time.monotonic() > until:
                     raise HandProblem("silent") from problem
+                self.on_doing("")
                 time.sleep(PAUSE)
 
-    def _ready(self, number: int, way: str, expected: Expected) -> Node:
+    def _ready(self, number: int, way: str, expected: Expected, hurry: bool = False) -> Node:
         """The control as it is at this moment, if it can be used in this way."""
         self._check_that_owner_can_see()
-        self._wait_for_the_owner()
+        self._wait_for_the_owner(hurry)
         self._check(expected)
         node = self._again(number)
         if self._desk.is_own(node.process):
@@ -408,11 +414,13 @@ class Hands:
             time.sleep(PAUSE)
         return True
 
-    def _wait_for_the_owner(self) -> None:
-        """As long as they are using the same window."""
-        until = time.monotonic() + LONGEST_USE_SECONDS
+    def _wait_for_the_owner(self, hurry: bool = False) -> None:
+        """As long as they are using the same window. hurry: only for a moment, and then the step is taken all the same."""
+        until = time.monotonic() + (SHORTEST_USE_SECONDS if hurry else LONGEST_USE_SECONDS)
         while self._is_in_use():
             if time.monotonic() > until:
+                if hurry:
+                    return
                 raise HandProblem("in use")
             self.on_doing("in use")
             time.sleep(PAUSE)

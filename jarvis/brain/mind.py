@@ -127,14 +127,14 @@ def connect(key: str, base_url: str) -> Mind:
 
 
 def quick_model() -> str:
-    """The cheapest model that is good enough for a greeting or a short question."""
+    """The cheapest model that is good enough for a short question or a simple command."""
     from jarvis.brain.claude import prices
 
     return prices.QUICK
 
 
 def model_for_steps(chosen: str) -> str:
-    """The model for the many small steps in other apps, when the owner has chosen this one for everything."""
+    """The model for the many small steps in other apps and for messages, when the owner has chosen this one for everything."""
     from jarvis.brain.claude import prices
 
     return prices.for_steps(chosen)

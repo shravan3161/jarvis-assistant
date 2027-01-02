@@ -85,7 +85,7 @@ def tools(s: Services) -> list[Any]:
             request: Everything the workshop needs to know, because it can't see this conversation: what the owner wants, the exact folders, names and values, what a good result looks like, and the language the owner reads if that isn't English. It can't look anything up either: if the skill needs a web service, first find out with web_fetch how that one is used, and put the address and the names of its fields here.
         """
         # The builder asks by itself, before every run of something new.
-        return s.builder.build(request, s.token)
+        return s.builder.build(request, s.token, s.ask)
 
     return [list_skills, run_skill, build_skill]
 

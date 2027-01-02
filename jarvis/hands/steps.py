@@ -111,6 +111,9 @@ class Steps:
         self._is_unseen = False
         self.account = Account()
         self.count = 0
+        # For a press that ends the work, when the caller finds out in another way what came of it. Then the window isn't
+        # read again, which takes seconds in a large one. The rules and the owner's say are the same.
+        self.is_last = False
         # What finish was called with.
         self.ending: tuple[bool, str] | None = None
         hand.on_doing = self._owner.hear
@@ -197,7 +200,7 @@ class Steps:
         words, taken = self._begin(kind, number)
         judged = judge_step(control, self._scene.view, does)
         expected = self._agreed(words, taken, control, judged, shows, does)
-        done, news = self._take(words, taken, lambda: self._hand.press(number, expected))
+        done, news = self._take(words, taken, lambda: self._press(number, expected))
         self._note_answer(control, words, taken)
         return self._told(f"Pressed line {number}.", done, news, control)
 
@@ -399,6 +402,9 @@ class Steps:
 
     # Taking a step
 
+    def _press(self, number: int, expected: Expected) -> Done:
+        return self._hand.press(number, expected, hurry=True) if self.is_last else self._hand.press(number, expected)
+
     def _begin(self, kind: str, number: int, more: str = "") -> tuple[Words, Taken]:
         words = step_in_words(kind, self.app, self._scene.rows.get(number), more)
         return words, self.account.begin(words.short)
@@ -438,7 +444,7 @@ class Steps:
         finally:
             self._owner.hear("")
         try:
-            news = self._scene.news(*self._pauses)
+            news = News() if self.is_last else self._scene.news(*self._pauses)
         except Declined:
             # The step has led to a site that Jarvis may not use. So it was taken.
             taken.outcome = "done"

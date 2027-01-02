@@ -143,7 +143,7 @@ class FakeBuilder:
     def __init__(self) -> None:
         self.requests: list[str] = []
 
-    def build(self, request: str, token: CancelToken) -> str:
+    def build(self, request: str, token: CancelToken, ask: Any = None) -> str:
         self.requests.append(request)
         return "built"
 

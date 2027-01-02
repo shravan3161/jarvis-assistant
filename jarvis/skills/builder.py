@@ -20,7 +20,7 @@ from jarvis.skills.library import convert, list_inputs, show_values, spoken_name
 if TYPE_CHECKING:
     from jarvis.cancel import CancelToken
     from jarvis.events import Event
-    from jarvis.safety.approvals import Approvals, Card
+    from jarvis.safety.approvals import Answer, Approvals, Card
     from jarvis.skills.agents import Agents, Plan, Verdict
     from jarvis.skills.library import Library
     from jarvis.skills.runner import Runner, SkillRun, TestRun
@@ -62,11 +62,13 @@ class Builder:
         self.approvals = approvals
         self.team = Team(emit)
 
-    def build(self, request: str, token: CancelToken) -> str:
-        """Builds a skill for a request and returns what the model is told. Raises ToolFailed, Declined or Cancelled."""
+    def build(self, request: str, token: CancelToken, ask: Callable[[Card], Answer] | None = None) -> str:
+        """Builds a skill for a request and returns what the model is told. Raises ToolFailed, Declined or Cancelled.
+
+        ask: shows a card and returns the answer, for a caller that wants to know how long the owner took."""
         self.team.start()
         try:
-            return _Build(self, request, token).run()
+            return _Build(self, request, token, ask).run()
         finally:
             self.team.finish("Stopped" if token.is_set else "Gave up")
 
@@ -74,11 +76,13 @@ class Builder:
 class _Build:
     """One skill on its way from the owner's words to the library."""
 
-    def __init__(self, workshop: Builder, request: str, token: CancelToken) -> None:
+    def __init__(
+        self, workshop: Builder, request: str, token: CancelToken, ask: Callable[[Card], Answer] | None = None
+    ) -> None:
         self._agents = workshop.agents
         self._library = workshop.library
         self._runner = workshop.runner
-        self._approvals = workshop.approvals
+        self._ask_owner = ask or (lambda card: workshop.approvals.ask(card, token))
         self._team = workshop.team
         self._request = request
         self._token = token
@@ -257,7 +261,7 @@ class _Build:
     def _ask(self, round_name: str) -> None:
         """Shows both files and the inputs. A yes covers one run of the tests and one of the skill."""
         self._team.name_round(round_name)
-        answer = self._approvals.ask(self._card(round_name), self._token)
+        answer = self._ask_owner(self._card(round_name))
         if answer != "yes":
             raise Declined(answer, self._about_refusal(answer) if self._shown else "")
         self._token.check()

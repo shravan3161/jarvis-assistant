@@ -6,7 +6,7 @@ import threading
 from collections.abc import Callable
 from typing import TYPE_CHECKING
 
-from jarvis.brain.mind import CallFailed, Model, quick_model
+from jarvis.brain.mind import CallFailed, Model, model_for_steps, quick_model
 from jarvis.brain.problems import TEXTS, problem_from
 from jarvis.jobs import Job
 from jarvis.modelchoice import AUTO
@@ -23,17 +23,15 @@ GETTING_LIST = "Getting the list..."
 MAY_BE_OLD = "The list may be out of date. {problem}"
 CHECKING = "Checking {name}..."
 CHOSEN = "Jarvis uses {name} from your next request on."
-AUTO_CHOSEN = (
-    "From your next request on, {quick} answers greetings and short questions, and {main} does everything else."
-)
+AUTO_CHOSEN = "From your next request on, {quick} and {steps} do what is small, and {main} does everything else."
 BACK = "Jarvis uses {name} again, from your next request on."
 REFUSED = "Your account can't use {name}, so Jarvis stays with {old}."
 NOT_CHECKED = "Jarvis couldn't check {name}, so it stays with {old}. {problem}"
 # Of these the account is the reason, and trying again doesn't help.
 ACCOUNT = ("no_model", "forbidden")
 AUTO_NAME = "Auto"
-AUTO_ABOUT = "{quick} answers greetings and short questions. {main} does everything else."
-AUTO_PRICE = "A small request costs less than a cent, the others cost what {main} costs."
+AUTO_ABOUT = "{quick} does short questions and simple commands, {steps} messages and reminders, {main} everything else."
+AUTO_PRICE = "Small requests cost less, the others cost what {main} costs."
 UNKNOWN_PRICE = "Its price is on Anthropic's price page."
 
 
@@ -101,7 +99,7 @@ class ModelPanel:
     def show_choice(self) -> None:
         """The model in use has changed, perhaps not here."""
         with self._lock:
-            self._emit({"type": "model_used", "text": f"Model: {AUTO_NAME if self._choice.is_auto else model_name(self._choice.model)}"})
+            self._emit({"type": "model_used", "text": f"Model: {AUTO_NAME if self._chosen() == AUTO else model_name(self._choice.model)}"})
             self._show(self._message, self._kind)
 
     def _start(self, work: Callable[[CancelToken], None]) -> None:
@@ -136,7 +134,7 @@ class ModelPanel:
                 self._choice.choose_auto()
             else:
                 self._choice.choose(model)
-        text = AUTO_CHOSEN.format(quick=name, main=old) if model == AUTO else CHOSEN.format(name=name)
+        text = AUTO_CHOSEN.format(**self._names()) if model == AUTO else CHOSEN.format(name=name)
         self._show(text, "ok", token)
 
     def _go_back(self, token: CancelToken) -> None:
@@ -165,15 +163,19 @@ class ModelPanel:
         return self._rows if is_there else [*self._rows, Model(used, model_name(used), "", None, None)]
 
     def _chosen(self) -> str:
-        return AUTO if self._choice.is_auto else self._choice.model
+        """Auto isn't in the list if the cheap model does everything anyway."""
+        return AUTO if self._choice.is_auto and quick_model() != self._choice.model else self._choice.model
+
+    def _names(self) -> dict[str, str]:
+        main = self._choice.model
+        return {"quick": model_name(quick_model()), "steps": model_name(model_for_steps(main)), "main": model_name(main)}
 
     def _models(self) -> list[dict[str, str]]:
         """The rows as the page gets them. Auto stands first, unless the cheap model does everything anyway."""
         rows = [{"id": row.id, "name": row.name, "about": row.about, "price": _price_of(row)} for row in self._shown()]
-        quick, main = quick_model(), self._choice.model
-        if quick == main:
+        if quick_model() == self._choice.model:
             return rows
-        names = {"quick": model_name(quick), "main": model_name(main)}
+        names = self._names()
         about, price = AUTO_ABOUT.format(**names), AUTO_PRICE.format(**names)
         return [{"id": AUTO, "name": AUTO_NAME, "about": about, "price": price}, *rows]
 
