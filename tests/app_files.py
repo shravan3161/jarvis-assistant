@@ -1,10 +1,9 @@
-"""The parts of the web app (folder `app`) that are made and not written: its icons, and the list of files in its service
+"""The parts of the web app (folder `app`) that are made and not written: its icons and that of Windows, and the list of files in its service
 worker. Run this file after every change in `app`: `python tests\\app_files.py`. test_app_files.py says if it was forgotten.
 """
 from __future__ import annotations
 
 import hashlib
-import math
 import re
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -20,12 +19,18 @@ WORKER = APP / "sw.js"
 NOT_KEPT = {"sw.js", "_headers", "READ ME.md", "fonts/OFL.txt"}
 TEXT = {".js", ".css", ".html", ".webmanifest"}
 
-# The picture of jarvis\ui\jarvis.ico, measured in its largest form, which is 256 wide: eight bows round a bright ball.
-DARK, BRIGHT, BALL = (6, 11, 18), (79, 215, 253), (234, 251, 255)
-BOW_FROM, BOW_TO, BOW_ANGLE, BALL_RADIUS, GLOW_RADIUS = 81.5, 102.5, 34.8, 34, 66
-# Name, size, how large the picture is in it, and whether the corners are filled. Android cuts a maskable icon to any
-# shape, but never into the inner four fifths. An iPhone rounds the corners itself and shows nothing through them.
-ICONS = [("icon-192", 192, 1.0, False), ("icon-512", 512, 1.0, False), ("maskable-512", 512, .92, True), ("apple-touch-icon", 180, .98, True)]
+# The glass orb that all icons are made from, the one of Windows too. It stands in the middle of its picture.
+ORB = Path(__file__).with_name("pictures") / "orb.png"
+ORB_RADIUS, GLOW_RADIUS = 308, 355
+DARK = (9, 11, 16)
+# Name, size, how much of it the orb takes, and whether there is a background up to the corners. Android cuts a maskable
+# icon to any shape, but never into the inner four fifths. An iPhone rounds the corners itself and shows nothing through them.
+ICONS = [("icon-192", 192, .8, True), ("icon-512", 512, .8, True), ("maskable-512", 512, .66, True), ("apple-touch-icon", 180, .8, True)]
+WINDOWS_ICON = Path(jarvis.__file__).with_name("ui") / "jarvis.ico"
+WINDOWS_SIZES = (16, 24, 32, 48, 64, 128, 256)
+WINDOWS_SHARE = .92
+# Up to this size the light in the glass needs help to be seen.
+SMALL = 64
 
 
 def files() -> list[str]:
@@ -55,37 +60,45 @@ def stamped(worker: str) -> str:
     return re.sub(r"(?ms)^const FILES = \[.*?\];$", f"const FILES = [\n{lines}];", worker)
 
 
-def draw(size: int, scale: float, is_filled: bool) -> Image.Image:
-    from PIL import Image, ImageDraw, ImageFilter
+def draw(size: int, share: float, is_filled: bool) -> Image.Image:
+    """share: how much of the width the orb takes. Without a background there is nothing around the glass."""
+    from PIL import Image, ImageChops, ImageDraw, ImageEnhance, ImageFilter
 
-    fine = size * 4
-    unit = fine / 256 * scale
-    middle = fine / 2
-    picture = Image.new("RGBA", (fine, fine), (*DARK, 255 if is_filled else 0))
-    brush = ImageDraw.Draw(picture)
-
-    def circle(radius: float) -> tuple[float, float, float, float]:
-        return middle - radius, middle - radius, middle + radius, middle + radius
-
-    if not is_filled:
-        brush.ellipse(circle(126 * unit), fill=(*DARK, 255))
-    for n in range(8):
-        turn = n * 45 + 22.5
-        bow = [(r, turn + side * BOW_ANGLE / 2 * step / 24) for r, way in ((BOW_TO, 1), (BOW_FROM, -1)) for step in range(-24, 25) for side in (way,)]
-        brush.polygon([(middle + r * unit * math.sin(math.radians(a)), middle - r * unit * math.cos(math.radians(a))) for r, a in bow],
-                      fill=(*BRIGHT, 255))
-    glow = Image.new("RGBA", (fine, fine), (*BRIGHT, 0))
-    ImageDraw.Draw(glow).ellipse(circle((BALL_RADIUS + 5) * unit), fill=(*BRIGHT, 150))
-    picture.alpha_composite(glow.filter(ImageFilter.GaussianBlur((GLOW_RADIUS - BALL_RADIUS) / 4 * unit)))
-    ImageDraw.Draw(picture).ellipse(circle(BALL_RADIUS * unit), fill=(*BALL, 255))
-    small = picture.resize((size, size), Image.Resampling.LANCZOS)
-    return small.convert("RGB") if is_filled else small
+    with Image.open(ORB) as opened:
+        orb = opened.convert("RGB")
+    middle = orb.width / 2
+    # Four times as fine, so that the edge becomes smooth.
+    mask = Image.new("L", (orb.width * 4, orb.width * 4), 0)
+    reach = (ORB_RADIUS + GLOW_RADIUS) / 2 if is_filled else ORB_RADIUS
+    ImageDraw.Draw(mask).ellipse([(middle - reach) * 4] * 2 + [(middle + reach) * 4] * 2, fill=255)
+    mask = mask.resize(orb.size, Image.Resampling.LANCZOS)
+    if is_filled:
+        # The glow goes over into the background.
+        mask = mask.filter(ImageFilter.GaussianBlur((GLOW_RADIUS - ORB_RADIUS) / 4))
+    half = ORB_RADIUS / share
+    box = (middle - half, middle - half, middle + half, middle + half)
+    # Each picture on its own, and colours weighted with the mask: otherwise the dark around it gets into the edge.
+    wide = Image.new("RGB", (orb.width * 3, orb.width * 3), DARK)
+    wide.paste(orb, (orb.width, orb.width), mask)
+    wide_mask = Image.new("L", wide.size, 0)
+    wide_mask.paste(mask, (orb.width, orb.width))
+    box = tuple(side + orb.width for side in box)
+    picture = wide.resize((size, size), Image.Resampling.LANCZOS, box)
+    if is_filled:
+        return picture
+    if size <= SMALL:
+        light = ImageEnhance.Brightness(picture).enhance(1.35)
+        picture = ImageChops.lighter(light, picture).filter(ImageFilter.UnsharpMask(.6, 80, 0))
+    picture.putalpha(wide_mask.resize((size, size), Image.Resampling.LANCZOS, box))
+    return picture
 
 
 def main() -> None:
     (APP / "icons").mkdir(exist_ok=True)
-    for name, size, scale, is_filled in ICONS:
-        draw(size, scale, is_filled).save(APP / "icons" / f"{name}.png", optimize=True)
+    for name, size, share, is_filled in ICONS:
+        draw(size, share, is_filled).save(APP / "icons" / f"{name}.png", optimize=True)
+    *smaller, largest = [draw(size, WINDOWS_SHARE, is_filled=False) for size in WINDOWS_SIZES]
+    largest.save(WINDOWS_ICON, sizes=[(size, size) for size in WINDOWS_SIZES], append_images=smaller)
     WORKER.write_text(stamped(WORKER.read_text(encoding="utf-8")), encoding="utf-8", newline="\n")
     print(re.findall(r'VERSION = "(.*)"', WORKER.read_text(encoding="utf-8"))[0], len(files()), "files")
 

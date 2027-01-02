@@ -2455,7 +2455,7 @@ Each event also brings the tones: `bands` are 2 slices of 40 ms with 22 strength
 
 `webview.create_window("Jarvis", html=build_page(look), js_api=api, width=1120, height=740, min_size=(780, 560), background_color="#02040A", text_select=True, hidden=env.hidden)`, then `webview.start(on_started, private_mode=False, storage_path=str(paths.webview), icon=str(jarvis.ico))`. Before that, `SetCurrentProcessExplicitAppUserModelID("Jarvis.Desktop")`, so that the taskbar shows Jarvis and not Python.
 
-`jarvis.ico` has 16, 32, 48 and 256 px: a cyan ring of 8 segments around a bright dot, on a `#060B12` disc.
+`jarvis.ico` has 16, 24, 32, 48, 64, 128 and 256 px: the glass orb with its band of light, and nothing around it. `tests\app_files.py` makes it from `tests\pictures\orb.png`.
 
 `build_page(look)` puts `page.css` and `desk.css` into the one `<style>`, `page.js`, `looks.js`, `figure.js`, `space.js`, `core.js`, `frames.js` and `desk.js` into the one `<script nonce="...">` of `page.html`, and the three fonts as `data:` addresses, with `secrets.token_urlsafe(16)` as the nonce, the colours of this start in `<html data-look="...">`, and this policy in a `<meta http-equiv="Content-Security-Policy">`:
 
