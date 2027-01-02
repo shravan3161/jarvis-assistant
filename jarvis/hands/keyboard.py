@@ -132,6 +132,16 @@ def is_still() -> bool:
     return seconds_since(last_input()) >= STILL_SECONDS
 
 
+def pointer() -> tuple[int, int]:
+    return _pointer()
+
+
+def has_used_keys() -> bool:
+    """Whether a key or a button of the mouse is down, or was since this was last asked."""
+    # Windows forgets it for each key that it is asked about, so it is asked about all of them.
+    return any([_user32.GetAsyncKeyState(key) for key in range(1, 255) if key != OWN_KEY])
+
+
 def letters_of(text: str) -> list[str]:
     """Each letter together with its signs, so that it never ends in the middle of one.
 

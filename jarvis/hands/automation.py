@@ -31,6 +31,9 @@ PROPERTIES = (
     "IsScrollPatternAvailable ScrollHorizontallyScrollable ScrollVerticallyScrollable LegacyIAccessibleDefaultAction"
 ).split()
 
+# Around a page that an app shows in a frame of its own there are parts of these. Everything else is read in one go.
+FRAMES = ("", "Win32", "XAML")
+
 UNSUPPORTED = 0x80040204
 # What Windows says when a step has certainly not happened. After anything else nobody can tell.
 REFUSALS = {
@@ -57,12 +60,14 @@ class ControlProblem(Exception):
 class Node:
     """A control of a window, with everything that was asked about it when the window was read."""
 
-    __slots__ = ("_automation", "_known", "element")
+    __slots__ = ("_automation", "_known", "element", "inner")
 
     def __init__(self, automation: Automation, element: Any) -> None:
         self._automation = automation
         self._known: dict[str, Any] = {}
         self.element = element
+        # What is directly in it, if that was read on its own.
+        self.inner: list[Node] | None = None
 
     def get(self, name: str) -> Any:
         """An empty text for what the control doesn't say."""
@@ -87,6 +92,10 @@ class Node:
             return self.element.CurrentProcessId
 
     def children(self) -> list[Node]:
+        return self.children_told() if self.inner is None else self.inner
+
+    def children_told(self) -> list[Node]:
+        """Those that Windows told together with this one."""
         found = self.element.GetCachedChildren()
         # Without any it is NULL, not an empty list.
         return [Node(self._automation, found.GetElement(n)) for n in range(found.Length)] if found else []
@@ -142,6 +151,26 @@ class Automation:
         with _own_errors():
             request = self._all if with_all else self._near
             return Node(self, self._root.ElementFromHandleBuildCache(handle, request))
+
+    def read_in_parts(self, handle: int) -> Node:
+        """The same as read_window(), for a window that can't be read in one go.
+
+        Some apps, such as WhatsApp, are a frame of Windows around a page that belongs to a browser. Asked for both at
+        once, Windows thinks for 12 seconds and then fails, every time. Each on its own takes a moment.
+        """
+        with _own_errors():
+            window = Node(self, self._root.ElementFromHandleBuildCache(handle, self._near))
+            waiting = [window]
+            while waiting:
+                around = waiting.pop()
+                around.inner = []
+                for part in around.children_told():
+                    is_frame = part.get("FrameworkId") in FRAMES
+                    read = Node(self, part.element.BuildUpdatedCache(self._near if is_frame else self._all))
+                    around.inner.append(read)
+                    if is_frame:
+                        waiting.append(read)
+            return window
 
     def read_again(self, node: Node, with_all: bool = False) -> Node:
         """The same control as it is now, on its own or with everything that is in it."""

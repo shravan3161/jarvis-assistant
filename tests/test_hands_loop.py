@@ -1329,4 +1329,5 @@ def test_a_program_that_is_still_starting_gets_a_second_try(monkeypatch: pytest.
 
     hands = doing.Hands.__new__(doing.Hands)
     hands._automation, hands.on_doing = SimpleNamespace(read_window=read_window), signs.append
+    hands._in_parts = set()
     assert hands._read(1) == "window" and len(tries) == 2 and signs == [""]

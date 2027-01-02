@@ -28,6 +28,8 @@ Lines = Literal["one", "several", "unknown"]
 WEBVIEW = "msedgewebview2.exe"
 OWNERS_DESKTOP = "Default"
 SHADOW = "SysShadow"
+# The classes of the inner windows of an app that shows a page of a browser in a frame of its own.
+FRAME, PAGE_IN_FRAME = "InputSiteWindowClass", "Chrome_WidgetWin_"
 
 GW_OWNER = 4
 GA_ROOT = 2
@@ -78,6 +80,8 @@ _user32.GetWindow.restype = wintypes.HWND
 _user32.GetAncestor.argtypes = [wintypes.HWND, wintypes.UINT]
 _user32.GetAncestor.restype = wintypes.HWND
 _user32.GetForegroundWindow.restype = wintypes.HWND
+_ForEach = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+_user32.EnumChildWindows.argtypes = [wintypes.HWND, _ForEach, wintypes.LPARAM]
 _user32.OpenInputDesktop.restype = wintypes.HANDLE
 _user32.GetThreadDesktop.restype = wintypes.HANDLE
 _user32.CloseDesktop.argtypes = [wintypes.HANDLE]
@@ -196,6 +200,19 @@ def front_window() -> int:
 def window_around(handle: int) -> int:
     """The whole window that a part with a handle of its own belongs to."""
     return _user32.GetAncestor(handle, GA_ROOT) or handle
+
+
+def is_frame_around_a_page(handle: int) -> bool:
+    """Whether Windows can't tell in one go what is in it, see Automation.read_in_parts()."""
+    classes: list[str] = []
+
+    @_ForEach
+    def add(inner: int, _: int) -> bool:
+        classes.append(class_of(inner))
+        return True
+
+    _user32.EnumChildWindows(handle, add, 0)
+    return FRAME in classes and any(name.startswith(PAGE_IN_FRAME) for name in classes)
 
 
 def popups_of(handle: int) -> list[int]:

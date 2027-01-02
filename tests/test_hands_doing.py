@@ -12,8 +12,8 @@ from typing import Any
 import pytest
 
 from jarvis.hands import desk, doing, keyboard
-from jarvis.hands.automation import ControlProblem, Node, act
-from jarvis.hands.link import A_PART, EMPTY, UNKNOWN, AppWindow, Control, Done, StepFailed
+from jarvis.hands.automation import Automation, ControlProblem, Node, act
+from jarvis.hands.link import A_PART, EMPTY, UNKNOWN, AppWindow, Control, Done, HandProblem, StepFailed
 from jarvis.hands.reading import LONGEST_TEXT, Place, Reader
 
 ADDRESS = "https://web.whatsapp.com/"
@@ -92,6 +92,7 @@ class Chat:
         }
         hands._app = AppWindow(7, "WhatsApp", "msedge", "Microsoft Edge", "msedge.exe", False)
         hands._way, hands._page, hands._title, hands._address, hands._own_input = [7], self.page, "WhatsApp", ADDRESS, 0
+        hands._in_parts, hands._without_address = set(), set()
         return hands
 
     def is_still(self) -> bool:
@@ -419,3 +420,93 @@ def test_an_app_whose_page_has_no_address_is_read_at_once(monkeypatch: pytest.Mo
     chat.hands._bring_to_front = fronts.append
     assert chat.hands._look(7, needs_page=True, in_browser=in_browser) is page
     assert fronts == ([] if is_quick else [7])
+
+
+def test_a_page_that_never_gets_an_address_is_waited_for_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Otherwise every single step in such an app takes seven seconds."""
+    chat = Chat(monkeypatch)
+    empty = Part(1, "Document", Name="Editor", ValueValue="")
+    fronts: list[int] = []
+    for name, value in (("outermost_pages", lambda root: [empty]), ("message_box_of", lambda root: None), ("PAGE_SECONDS", 0.02), ("FRONT_SECONDS", 0.02)):
+        monkeypatch.setattr(doing, name, value)
+    chat.hands._read = lambda handle: empty
+    chat.hands._bring_to_front = fronts.append
+    for _ in range(3):
+        assert chat.hands._look(7, needs_page=True, in_browser=False) is empty
+    assert fronts == [7]
+    chat.hands._look(7, needs_page=True, in_browser=True)
+    assert fronts == [7, 7], "in a browser the page is still to come"
+
+
+@pytest.mark.parametrize("is_frame", [True, False])
+def test_a_window_that_cannot_be_read_in_one_go_is_read_in_parts(monkeypatch: pytest.MonkeyPatch, is_frame: bool) -> None:
+    """WhatsApp for Windows. The same question again and again was all that Jarvis did there, until it gave up after 30 seconds."""
+    chat = Chat(monkeypatch)
+    clock, tries = [0.0], list[str]()
+    monkeypatch.setattr(doing, "time", SimpleNamespace(monotonic=lambda: clock[0], sleep=lambda seconds: None))
+    monkeypatch.setattr(desk, "is_open", lambda handle: True)
+    monkeypatch.setattr(desk, "is_frame_around_a_page", lambda handle: is_frame)
+
+    def in_one_go(handle: int, with_all: bool) -> str:
+        tries.append("whole")
+        clock[0] += 12
+        raise ControlProblem(COMError(0x80004005, "", ()))
+
+    chat.hands._automation = SimpleNamespace(read_window=in_one_go, read_in_parts=lambda handle: tries.append("parts") or "window")
+    assert [chat.hands._read(7), chat.hands._read(7)] == ["window", "window"]
+    assert tries == (["parts", "parts"] if is_frame else ["whole", "parts", "parts"])
+
+
+def test_the_parts_of_a_window_are_put_together() -> None:
+    """The frames level by level, and the page in one go. Asked for together with a frame it fails."""
+    asked: list[tuple[str, str]] = []
+
+    class Element:
+        def __init__(self, name: str, framework: str, *inner: Element) -> None:
+            self.name, self.framework, self.inner = name, framework, inner
+
+        def BuildUpdatedCache(self, scope: str) -> Element:
+            asked.append((self.name, scope))
+            return self
+
+        def GetCachedPropertyValue(self, number: str) -> str:
+            return {"Name": self.name, "FrameworkId": self.framework}[number]
+
+        def GetCachedChildren(self) -> Any:
+            return SimpleNamespace(Length=len(self.inner), GetElement=lambda n: self.inner[n]) if self.inner else None
+
+    page = Element("page", "Chrome", Element("chat", "Chrome"))
+    window = Element("window", "Win32", Element("title", "Win32"), Element("frame", "XAML", page))
+    automation = Automation.__new__(Automation)
+    automation.ids, automation._near, automation._all = {name: name for name in ("Name", "FrameworkId")}, "near", "all"
+    automation._root = SimpleNamespace(ElementFromHandleBuildCache=lambda handle, scope: window.BuildUpdatedCache(scope))
+
+    def names(node: Node) -> list[Any]:
+        return [node.get("Name"), *(names(child) for child in node.children())]
+
+    assert names(automation.read_in_parts(7)) == ["window", ["title"], ["frame", ["page", ["chat"]]]]
+    assert asked == [("window", "near"), ("title", "near"), ("frame", "near"), ("page", "all")]
+
+
+@pytest.mark.parametrize(("does", "goes_on"), [("moves", True), ("types", False), ("clicks", False), ("turns the wheel", False)])
+def test_an_owner_who_only_moves_the_mouse_does_not_stop_jarvis(monkeypatch: pytest.MonkeyPatch, does: str, goes_on: bool) -> None:
+    """They watch Jarvis at work. Each move of the mouse counted as use of the window, and after 30 seconds the task was over."""
+    chat = Chat(monkeypatch)
+    clock = [0.0]
+
+    def sleep(seconds: float) -> None:
+        clock[0] += 0.25
+        if does == "moves":
+            chat.pointer = (100 + int(clock[0] * 40), 100)
+        chat.down = {"types": {0x41}, "clicks": {0x01}}.get(does, set())
+
+    monkeypatch.setattr(doing, "time", SimpleNamespace(monotonic=lambda: clock[0], sleep=sleep))
+    monkeypatch.setattr(desk, "last_input", lambda: 1000 + int(clock[0] * 1000))
+    monkeypatch.setattr(desk, "seconds_since", lambda moment: 0.0)
+    if goes_on:
+        chat.hands._wait_for_the_owner()
+        assert clock[0] <= doing.IN_USE_SECONDS + 0.5
+    else:
+        with pytest.raises(HandProblem) as problem:
+            chat.hands._wait_for_the_owner()
+        assert problem.value.kind == "in use" and clock[0] >= doing.LONGEST_USE_SECONDS

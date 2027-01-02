@@ -1,4 +1,4 @@
-"""The waveform beside the input as a button, in the page: what a click, its key and a card do, and how its bars move (SPEC 7.3 and 8.7). Needs a browser.
+"""The glass orb as a button, in the page: what a click, its key and a card do, and how its light moves (SPEC 7.3 and 8.7). Needs a browser.
 
 It stands where the ring of the old window was, and does the same. The ring itself is gone, and so is everything that was drawn around it."""
 from __future__ import annotations
@@ -122,20 +122,41 @@ def test_its_name_and_its_place(page: Any) -> None:
     assert page.run('["ring", "stage", "space"].filter(id => document.getElementById(id))') == [], "nothing is left of the ring"
 
 
+# How far the light of the orb reaches up and down from its middle, on the whole: 0 is a line, 1 the edge of the glass.
+# Measured while the bands drift: at most .15 at rest, .18 to .22 with a soft voice, and .28 to .35 with a loud one.
+REACH = """(() => {
+  const canvas = document.querySelector("#orb canvas"), {width, height} = canvas;
+  const points = canvas.getContext("2d").getImageData(0, 0, width, height).data;
+  let [all, far] = [0, 0];
+  for (let n = 0; n < width * height; n++) {
+    const light = points[n * 4 + 3];
+    all += light;
+    far += light * Math.abs(Math.floor(n / width) + .5 - height / 2);
+  }
+  return all && far / all / (height / 2);
+})()"""
+PICTURE = 'document.querySelector("#orb canvas").toDataURL()'
+STANDS_STILL = f"new Promise(done => {{ const before = {PICTURE}; setTimeout(() => done({PICTURE} === before), 300); }})"
+
+
 def test_its_bars_move_with_the_voice(page: Any) -> None:
-    """They stand still until somebody speaks, show how loud it is, and come to rest again."""
+    """The bands of light in the glass stand still until somebody speaks, show how loud it is, and come to rest again."""
     page.call("Emulation.setEmulatedMedia", features=[{"name": "prefers-reduced-motion", "value": "no-preference"}])
-    bars = '[...document.getElementById("orb").children].map(bar => Number(bar.style.scale.split(" ")[1]))'
-    at_rest = page.run(bars)
-    assert len(at_rest) == 5 and all(0 < height < 1 for height in at_rest)
+    page.wait(STANDS_STILL, seconds=12)
+    at_rest = page.run(PICTURE)
+    assert 0 < page.run(REACH) < 0.16, "its light is there at rest too"
     hold(page, 16, [80] * 22)
     settle(page, 0.3)
-    assert page.run(bars) == at_rest, "nobody is listening yet"
+    assert page.run(PICTURE) == at_rest, "nobody is listening yet"
     hold(page, 0)
     send(page, state("listening"))
     hold(page, 16, [80] * 22)
-    page.wait(f"{bars}.every(height => height > .8)", seconds=5)
+    page.wait(f"{REACH} > .26", seconds=5)
+    assert page.run(STANDS_STILL) is False, "the bands drift"
     hold(page, 16, [20] * 22)
-    page.wait(f"{bars}.every(height => height < .5)", seconds=5)
+    page.wait(f"{REACH} < .24", seconds=5)
+    assert page.run(REACH) > 0.16, "a soft voice can be seen too"
     hold(page, 0)
-    page.wait(f"{bars}.join() === {str(at_rest)!r}.slice(1, -1).replaceAll(' ', '')", seconds=12)
+    send(page, state("idle"))
+    page.wait(f"{REACH} < .16", seconds=12)
+    page.wait(STANDS_STILL, seconds=12)

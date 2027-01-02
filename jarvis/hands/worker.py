@@ -101,6 +101,7 @@ class Worker:
         except HandProblem as problem:
             # Stop has ended the helper, and then this is no problem.
             token.check()
+            log.event("hands", problem=problem.kind, steps=steps.count)
             raise ToolFailed(_told(steps, PROBLEMS[problem.kind])) from problem
         except Declined as declined:
             if not steps.count:

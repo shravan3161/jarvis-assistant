@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 
 from jarvis.hands import desk
 from jarvis.hands.automation import Automation, ControlProblem, act
-from jarvis.hands.keyboard import Keyboard, is_still
+from jarvis.hands.keyboard import Keyboard, has_used_keys, is_still, pointer
 from jarvis.hands.link import OWN, STORE_FRAME, Done, HandProblem, StepFailed, View, bare, without_counts
 from jarvis.hands.reading import (
     DIALOG_CLASS,
@@ -40,6 +40,8 @@ ROOT_CLASS = "BrowserRootView"
 NAMES_SECONDS = 5.0
 # One try can take automation.ANSWER_MS. This has to be longer, or a program that is still starting gets only one.
 READ_SECONDS = 25.0
+# A window that is just changing fails at once. One that Windows can't read in one go fails only after 12 seconds.
+SLOW_SECONDS = 5.0
 
 # The owner is using the window: how long after the last key, and how long Jarvis waits for them.
 IN_USE_SECONDS, LONGEST_USE_SECONDS = 2.0, 30.0
@@ -73,6 +75,9 @@ class Hands:
         self._way: list[int] = []
         self._known: set[int] = set()
         self._is_first_look = True
+        # Windows that have to be read in parts, and apps whose page has been waited for and has no address.
+        self._in_parts: set[int] = set()
+        self._without_address: set[int] = set()
         # The page of the last reading, and what it was called and where. Behind a message box, that is all there is.
         self._page: Node | None = None
         self._title, self._address = "", ""
@@ -214,6 +219,8 @@ class Hands:
             if page and page.children() and not in_browser and self._address in NO_PAGE_YET:
                 # Some apps, such as Spotify, are a page that never has an address. There is nothing to wait for.
                 return root
+            if page and not in_browser and handle in self._without_address:
+                return root
             if time.monotonic() > until:
                 if is_in_front:
                     break
@@ -222,6 +229,9 @@ class Hands:
                 is_in_front, until = True, time.monotonic() + FRONT_SECONDS
             time.sleep(PAUSE)
         if page:
+            if not in_browser:
+                # Once is enough. Otherwise every step would take so long.
+                self._without_address.add(handle)
             return root
         raise HandProblem("dark" if desk.is_screen_off() else "no page")
 
@@ -239,10 +249,18 @@ class Hands:
     def _read(self, handle: int, with_all: bool = True) -> Node:
         """A window that is just changing sometimes can't be read for a moment, and a busy program lets one wait."""
         until = time.monotonic() + READ_SECONDS
+        if with_all and desk.is_frame_around_a_page(handle):
+            self._in_parts.add(handle)
         while True:
+            began = time.monotonic()
             try:
+                if with_all and handle in self._in_parts:
+                    return self._automation.read_in_parts(handle)
                 return self._automation.read_window(handle, with_all)
             except ControlProblem as problem:
+                if problem.kind == "unclear" and time.monotonic() - began > SLOW_SECONDS:
+                    # The same question would get the same answer.
+                    self._in_parts.add(handle)
                 if not desk.is_open(handle):
                     raise _Closed from problem
                 if time.monotonic() > until:
@@ -415,8 +433,13 @@ class Hands:
         return True
 
     def _wait_for_the_owner(self, hurry: bool = False) -> None:
-        """As long as they are using the same window. hurry: only for a moment, and then the step is taken all the same."""
+        """As long as they are using the same window. hurry: only for a moment, and then the step is taken all the same.
+
+        Somebody who watches Jarvis often moves the mouse. That alone changes nothing in the window, so it goes on.
+        """
         until = time.monotonic() + (SHORTEST_USE_SECONDS if hurry else LONGEST_USE_SECONDS)
+        used, place, last_used = desk.last_input(), pointer(), time.monotonic()
+        has_used_keys()
         while self._is_in_use():
             if time.monotonic() > until:
                 if hurry:
@@ -424,6 +447,14 @@ class Hands:
                 raise HandProblem("in use")
             self.on_doing("in use")
             time.sleep(PAUSE)
+            used_before, place_before = used, place
+            used, place = desk.last_input(), pointer()
+            # The wheel changes the time of the last input too, but moves no pointer and is no key.
+            has_only_moved = used == used_before or place != place_before
+            if has_used_keys() or not has_only_moved:
+                last_used = time.monotonic()
+            elif time.monotonic() - last_used >= IN_USE_SECONDS:
+                return
 
     def _is_in_use(self) -> bool:
         used = desk.last_input()
