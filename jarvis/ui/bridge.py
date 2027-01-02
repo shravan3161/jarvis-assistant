@@ -46,10 +46,11 @@ LONGEST_ID = 64
 LONGEST_COPY = 2_000_000
 
 
-def build_page(look: str, look_stays: bool = False) -> str:
+def build_page(look: str, look_stays: bool = False, has_title_bar: bool = False) -> str:
     """The page with its styles, scripts and fonts placed inline, in the colours of that look.
 
     look_stays: the owner has chosen the colours, so the window has them instead of its own blue.
+    has_title_bar: Windows draws the window's buttons, so the page leaves out its own.
     The policy lets only the script with the nonce run.
     """
     folder = Path(__file__).parent
@@ -57,6 +58,7 @@ def build_page(look: str, look_stays: bool = False) -> str:
     parts |= {name: base64.b64encode((folder / "fonts" / name).read_bytes()).decode() for name in FONTS}
     parts |= {"nonce": secrets.token_urlsafe(16), "look": look}
     parts["own"] = " data-own" if look_stays else ""
+    parts["framed"] = " data-framed" if has_title_bar else ""
     page = (folder / "page.html").read_text(encoding="utf-8")
     return re.sub(r"\{\{(.+?)\}\}", lambda place: parts[place[1]], page)
 

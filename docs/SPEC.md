@@ -2467,7 +2467,7 @@ When a card opens while Jarvis's window isn't in front, `call_attention()` shows
 
 The button flashes in the same way when a reminder falls due and the window isn't in front. A minimised window is shown again only if the reminder isn't spoken, because the voice is off or there is no loudspeaker: it holds the whole conversation, and the owner may be showing others their screen.
 
-**Full screen.** The desk needs the whole screen, so the window begins there, unless the owner has left it with F11 or the sign at the top; that is remembered. Full screen is a maximised window without a border. A window that Windows has started stays in the taskbar, and becomes that large when the owner brings it up.
+**Full screen.** The desk needs the whole screen, so the window begins there, unless the owner has left it with F11 or the sign at the top; that is remembered. Full screen is a maximised window without a border. Only then, and as a panel beside an app, does the page show its own buttons for the window; otherwise those in the title bar of Windows are the only ones. A window that Windows has started stays in the taskbar, and becomes that large when the owner brings it up.
 
 **A window that nobody sees rests.** Once a second `_is_behind_others()` asks Windows what lies at 6 x 5 places of the window. When none of them is Jarvis, the page hears `behind` and draws nothing more until it is seen again. Minimised, WebView2 does the same by itself.
 

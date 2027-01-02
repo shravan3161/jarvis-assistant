@@ -109,6 +109,9 @@ def at_work(s: Services, digits: str = "") -> Iterator[WhatsAppPage]:
     try:
         with s.web.browser.work(s.token) as page:
             there = WhatsAppPage(page, s.token)
+            if not there.is_there and s.web.browser.window.is_shown:
+                # Another page stood there, which goes now. The chats needn't come up in its place.
+                s.web.browser.window.step_back()
             if digits or not there.is_there:
                 there.go(digits)
             if _become_ready(there, s, bool(digits)) and digits:
@@ -211,14 +214,22 @@ def _become_ready(there: WhatsAppPage, s: Services, is_for_number: bool) -> bool
 
     is_for_number: a chat with a phone number is being opened. What the page says about that is for name_of_number().
     """
+    try:
+        return _wait_until_ready(there, s, is_for_number)
+    finally:
+        # The window is there for the code alone, also when nobody has scanned it or the owner has said stop.
+        if there.shows_code:
+            there.shows_code = False
+            s.web.browser.window.step_back()
+
+
+def _wait_until_ready(there: WhatsAppPage, s: Services, is_for_number: bool) -> bool:
     until, dialogs, has_asked, is_scanned = time.monotonic() + LOADING_SECONDS, 0, False, False
     while time.monotonic() < until:
         state = there.state()
         if state == "ready" or (state == "asks" and is_for_number and there.has_chats):
             log.event("whatsapp", state="signed in" if has_asked else "ready")
             s.emit({"type": "whatsapp", "signed_in": True})
-            if has_asked:
-                s.web.browser.window.step_back()
             return has_asked
         if state == "refused":
             raise ToolFailed(REFUSES)
@@ -231,6 +242,7 @@ def _become_ready(there: WhatsAppPage, s: Services, is_for_number: bool) -> bool
             has_asked, until = True, time.monotonic() + SIGN_IN_SECONDS
             log.event("whatsapp", state="needs the phone")
             s.emit({"type": "whatsapp", "signed_in": False})
+            there.shows_code = True
             s.web.browser.window.show()
             s.emit({"type": "hint", "text": SIGN_IN_HINT})
             s.tell(SIGN_IN)

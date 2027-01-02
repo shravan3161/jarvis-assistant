@@ -1208,6 +1208,8 @@ const deskActions = {
     get("expand").hidden = !on;
     get("full-screen").hidden = on;
   },
+  // Windows draws the window's buttons there, so the page leaves out its own.
+  title_bar: ({on}) => document.documentElement.toggleAttribute("data-framed", on),
   behind: ({on}) => {
     isBehind = on;
     tellSeen();

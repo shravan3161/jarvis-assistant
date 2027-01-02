@@ -36,6 +36,11 @@ class Window(Protocol):
     def is_open(self) -> bool: ...
 
     @property
+    def is_shown(self) -> bool:
+        """Whether it stands on the screen, in front or behind others."""
+        ...
+
+    @property
     def is_looked_at(self) -> bool:
         """Whether the owner has had it in front of them since it opened, and hasn't put it away."""
         ...
@@ -49,7 +54,7 @@ class Window(Protocol):
         ...
 
     def step_back(self) -> None:
-        """The owner has done their part in it, so it goes behind all others again."""
+        """The owner has done their part in it, so it goes out of sight again, and works on there."""
         ...
 
     def wake(self) -> None:

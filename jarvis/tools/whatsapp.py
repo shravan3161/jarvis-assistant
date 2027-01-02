@@ -145,7 +145,7 @@ def tools(s: Services) -> list[Any]:
         Args:
             chat: The name as the owner said it, or a phone number.
             count: How many messages.
-            show: Bring WhatsApp to the front, so that the owner sees it. Also for "open WhatsApp".
+            show: Bring WhatsApp to the front. Only when the owner asks to see or open WhatsApp itself; otherwise it stays hidden.
         """
         return _read(s, chat, count, show)
 
@@ -221,7 +221,6 @@ def _send(s: Services, to: str, text: str, file: str) -> str:
             s.outbox.forget(name, what)
         log.event("whatsapp", outcome=outcome, asked=ruling.level != Level.ALLOW, file=bool(target))
         if outcome in FAILURES:
-            s.web.browser.window.show()
             raise ToolFailed(FAILURES[outcome].format(name=name))
         s.web.browser.goes_on = outcome == "waiting"
         with suppress(PageProblem, WireProblem):
@@ -277,9 +276,9 @@ def _the_general_way(
     """WhatsApp has changed its page. Claude finds the way there, with the same rules as on any other page."""
     log.event("whatsapp", missing=str(missing))
     if target:
-        return s.web.browse("", SEND_FILE_TASK.format(name=name, file=target.path, text=text or "(no text)"), s)
+        return s.web.browse("", SEND_FILE_TASK.format(name=name, file=target.path, text=text or "(no text)"), s, False)
     task = SEND_TASK.format(name=name, text=text)
-    return s.web.browse("", task, s, agreed=Agreed(name, text, BEHIND_THE_NAME) if is_agreed else None)
+    return s.web.browse("", task, s, False, agreed=Agreed(name, text, BEHIND_THE_NAME) if is_agreed else None)
 
 
 # Reading
@@ -361,7 +360,7 @@ def _get_file(s: Services, chat: str, kind: str, which: str, sender: str, show: 
             log.event("whatsapp", missing=str(missing))
             who = sender or "the other person"
             what = "video, photo, document or voice message" if kind == "any" else kind
-            return s.web.browse("", SAVE_TASK.format(name=chat, kind=what, who=who), s)
+            return s.web.browse("", SAVE_TASK.format(name=chat, kind=what, who=who), s, False)
     if show:
         _show(s, files, folder)
     lines = "\n".join(f"{file}  ({size_text(file.stat().st_size)})" for file in files)

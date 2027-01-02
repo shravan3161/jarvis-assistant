@@ -111,6 +111,8 @@ class WhatsAppPage:
         self._script = SCRIPT.read_text(encoding="utf-8")
         # Whether something may have gone out. From then on nothing is tried another way.
         self.has_sent = False
+        # Whether the window was brought up for the code that the phone has to scan.
+        self.shows_code = False
 
     # Being there
 

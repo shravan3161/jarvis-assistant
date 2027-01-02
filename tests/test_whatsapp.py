@@ -171,7 +171,7 @@ def test_when_it_did_not_work(chats: WhatsAppBench, monkeypatch: pytest.MonkeyPa
     chats.scene(**scene)
     chats.bench.owner_said = ["text Priya hello"]
     failure = chats.bench.failure("send_whatsapp", to="Priya", text="hello")
-    assert words in failure and len(chats.sent) == sent and chats.window.shown == 1
+    assert words in failure and len(chats.sent) == sent and not chats.window.shown
 
 
 def test_no_codes_and_nothing_empty(chats: WhatsAppBench) -> None:
@@ -369,7 +369,7 @@ def test_the_general_way_sends_what_was_agreed(chats: WhatsAppBench, monkeypatch
     chats.play([fill("=Type to Priya", "hello")], [press("=Send", "send", "=Priya")], [finish("It stands there with a tick.")])
     result = send(chats, "text Priya hello", to="Priya", text="hello")
     assert "It stands there with a tick." in result and chats.texts == [("Priya", "hello")]
-    assert not chats.cards and chats.window.shown == 1
+    assert not chats.cards and not chats.window.shown
 
 
 def test_the_general_way_asks_when_the_text_is_another(chats: WhatsAppBench, monkeypatch: pytest.MonkeyPatch) -> None:

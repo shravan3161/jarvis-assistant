@@ -37,6 +37,10 @@ class HeadlessWindow:
         return self._wire is not None
 
     @property
+    def is_shown(self) -> bool:
+        return self.shown > self.stepped_back
+
+    @property
     def is_looked_at(self) -> bool:
         return self.shown > 0
 

@@ -48,10 +48,11 @@ BLANK = "about:blank"
 # Without a window that anybody sees
 FAR_AWAY = -32000
 
-SW_SHOWNOACTIVATE, SW_MINIMIZE, SW_RESTORE = 4, 6, 9
+SW_HIDE, SW_SHOWNOACTIVATE, SW_MINIMIZE = 0, 4, 6
 HWND_BOTTOM, HWND_TOPMOST, HWND_NOTOPMOST = 1, -1, -2
-ON_TOP_ONLY = 0x1 | 0x2 | 0x10
-GWL_EXSTYLE, WS_EX_TOOLWINDOW, WS_EX_NOACTIVATE = -20, 0x80, 0x08000000
+ON_TOP_ONLY, MOVE_ONLY = 0x1 | 0x2 | 0x10, 0x1 | 0x10
+NO_ORDER = 0x4 | 0x10
+GWL_EXSTYLE, WS_EX_TOOLWINDOW, WS_EX_APPWINDOW, WS_EX_NOACTIVATE = -20, 0x80, 0x40000, 0x08000000
 
 
 class NoWindow(Exception):
@@ -151,10 +152,12 @@ class BrowserWindow:
         open_elsewhere: Callable[[str], None],
         is_hidden: bool = False,
         beside: Callable[[int], None] = lambda handle: None,
+        apart: Callable[[int], None] = lambda handle: None,
     ) -> None:
         """post: runs something soon on the thread of the windows. folder: holds who is signed in, for all windows
         together. name: under which this one remembers its place. open_elsewhere: opens a page in the owner's browser,
         and returns at once. beside: puts the window with this handle beside Jarvis when the owner is to see it.
+        apart: is told on the thread of the windows when it goes out of sight again.
         """
         self._post = post
         self._folder = folder
@@ -163,6 +166,10 @@ class BrowserWindow:
         self._open_elsewhere = open_elsewhere
         self._is_hidden = is_hidden
         self._beside = beside
+        self._apart = apart
+        # Out of sight it works all the same. And where it stands, or will stand, when the owner sees it.
+        self._is_away = True
+        self._spot: Any = None
         self._making = threading.Lock()
         self._form: Any = None
         self._view: Any = None
@@ -181,6 +188,11 @@ class BrowserWindow:
     @property
     def is_open(self) -> bool:
         return self._wire is not None
+
+    @property
+    def is_shown(self) -> bool:
+        """Whether it stands on the screen, in front or behind others."""
+        return self.is_open and not self._is_away
 
     @property
     def is_looked_at(self) -> bool:
@@ -210,12 +222,12 @@ class BrowserWindow:
             self._beside(self.handle)
 
     def step_back(self) -> None:
-        """The owner has done their part in it, so it goes behind all others again."""
+        """The owner has done their part in it, so it goes out of sight again, and works on there."""
         if self.is_open and not self._is_hidden:
-            self._post(self._step_back)
+            self._post(self._put_away)
 
     def wake(self) -> None:
-        """A page in a minimised window takes no clicks. It comes back behind all others."""
+        """A page in a minimised window takes no clicks. It comes back behind all others, or stays out of sight."""
         if self.is_open:
             self._post(self._wake)
 
@@ -254,7 +266,7 @@ class BrowserWindow:
         from System.Windows.Forms import DockStyle, Form, FormStartPosition
 
         self._folder.mkdir(parents=True, exist_ok=True)
-        self._was_in_front = False
+        self._was_in_front, self._is_away = False, True
         self._scale = _user32().GetDpiForSystem() / NORMAL_DPI
         form = Form()
         form.Text = TITLE
@@ -281,11 +293,8 @@ class BrowserWindow:
         self._form, self._view = form, view
         self.handle = form.Handle.ToInt64()
         _paint_title_bar(self.handle)
-        if self._is_hidden:
-            form.ShowInTaskbar = False
-            self.handle = form.Handle.ToInt64()
-            _keep_out_of_the_way(self.handle)
-        # Behind everything, until there is something to see in it.
+        # Nobody sees it until show(), and it has no button in the taskbar before that.
+        _keep_out_of_the_way(self.handle, True)
         user = _user32()
         user.ShowWindow(self.handle, SW_SHOWNOACTIVATE)
         user.SetWindowPos(self.handle, HWND_BOTTOM, 0, 0, 0, 0, ON_TOP_ONLY)
@@ -455,17 +464,26 @@ class BrowserWindow:
             self._open_elsewhere(self.address)
 
     def _activated(self, sender: Any, args: Any) -> None:
-        self._was_in_front = True
+        self._was_in_front = not self._is_away
         self._use_memory(is_little=False)
 
     def _come_to_front(self) -> None:
+        if not self._form:
+            return
         self._was_in_front = True
         user, handle = _user32(), self.handle
-        user.ShowWindow(handle, SW_RESTORE if user.IsIconic(handle) else SW_SHOWNOACTIVATE)
-        if not self._is_hidden:
-            # Only a window above all others may pass the one in front. It stays there when it is a normal one again.
-            for place in (HWND_TOPMOST, HWND_NOTOPMOST):
-                user.SetWindowPos(handle, place, 0, 0, 0, 0, ON_TOP_ONLY)
+        if self._is_away:
+            # The taskbar notices another style only when the window appears.
+            user.ShowWindow(handle, SW_HIDE)
+            _keep_out_of_the_way(handle, False)
+            spot = self._spot
+            user.SetWindowPos(handle, None, spot.X, spot.Y, spot.Width, spot.Height, NO_ORDER)
+            self._is_away = False
+        if user.IsIconic(handle) or not user.IsWindowVisible(handle):
+            user.ShowWindow(handle, SW_SHOWNOACTIVATE)
+        # Only a window above all others may pass the one in front. It stays there when it is a normal one again.
+        for place in (HWND_TOPMOST, HWND_NOTOPMOST):
+            user.SetWindowPos(handle, place, 0, 0, 0, 0, ON_TOP_ONLY)
 
     def _use_memory(self, is_little: bool) -> None:
         from Microsoft.Web.WebView2.Core import CoreWebView2MemoryUsageTargetLevel as Level
@@ -478,23 +496,41 @@ class BrowserWindow:
         if self.handle and _user32().IsIconic(self.handle):
             self._go_behind()
 
-    def _step_back(self) -> None:
+    def _put_away(self) -> None:
+        if self._is_away or not self._form:
+            return
+        user, handle = _user32(), self.handle
+        self._spot = self._bounds()
+        self._was_in_front, self._is_away = False, True
         # Minimised for a moment, it gives the keyboard to the window that the owner had before.
-        if _user32().GetForegroundWindow() == self.handle:
-            _user32().ShowWindow(self.handle, SW_MINIMIZE)
-        self._go_behind()
+        if user.GetForegroundWindow() == handle:
+            user.ShowWindow(handle, SW_MINIMIZE)
+        user.ShowWindow(handle, SW_HIDE)
+        _keep_out_of_the_way(handle, True)
+        # Neither minimised nor as large as the screen, it can stand where no screen is.
+        user.SetWindowPos(handle, HWND_BOTTOM, FAR_AWAY, FAR_AWAY, 0, 0, MOVE_ONLY)
+        user.ShowWindow(handle, SW_SHOWNOACTIVATE)
+        user.SetWindowPos(handle, HWND_BOTTOM, FAR_AWAY, FAR_AWAY, 0, 0, MOVE_ONLY)
+        self._apart(handle)
+
+    def _bounds(self) -> Any:
+        """Without being minimised or as large as the screen."""
+        return self._form.Bounds if str(self._form.WindowState) == "Normal" else self._form.RestoreBounds
 
     def _go_behind(self) -> None:
         self._was_in_front = False
         user, handle = _user32(), self.handle
         if user.IsIconic(handle):
             user.ShowWindow(handle, SW_SHOWNOACTIVATE)
-        user.SetWindowPos(handle, HWND_BOTTOM, 0, 0, 0, 0, ON_TOP_ONLY)
+        where, flags = (FAR_AWAY, MOVE_ONLY) if self._is_away else (0, ON_TOP_ONLY)
+        user.SetWindowPos(handle, HWND_BOTTOM, where, where, 0, 0, flags)
 
     def _place(self, form: Any) -> None:
-        """Where it was the last time, or else at the right of the screen, so that the main window can be seen too."""
+        """Out of sight at first. Once it is shown: where it was the last time, or else at the right of the
+        screen, so that the main window can be seen too.
+        """
         from System.Drawing import Rectangle
-        from System.Windows.Forms import FormWindowState, Screen
+        from System.Windows.Forms import Screen
 
         free = Screen.PrimaryScreen.WorkingArea
         width, height = (
@@ -503,27 +539,25 @@ class BrowserWindow:
         )
         margin = self._px(MARGIN)
         usual = Rectangle(free.Right - width - margin, free.Top + (free.Height - height) // 2, width, height)
-        if self._is_hidden:
-            form.Bounds = Rectangle(FAR_AWAY, FAR_AWAY, width, height)
-            return
+        self._spot = usual
+        form.Bounds = Rectangle(FAR_AWAY, FAR_AWAY, width, height)
         try:
             place = json.loads(self._place_file.read_text(encoding="utf-8"))
             last = Rectangle(*(int(place[side]) for side in ("left", "top", "width", "height")))
             is_seen = any(_is_mostly_on(screen.WorkingArea, last) for screen in Screen.AllScreens)
-            form.Bounds = last if is_seen else usual
-            if place.get("large"):
-                form.WindowState = FormWindowState.Maximized
+            if is_seen:
+                self._spot = last
+                form.Size = last.Size
         except (OSError, ValueError, KeyError, TypeError):
-            form.Bounds = usual
+            pass
 
     def _closing(self, sender: Any, args: Any) -> None:
         if self._is_hidden:
             return
-        state = str(self._form.WindowState)
-        bounds = self._form.Bounds if state == "Normal" else self._form.RestoreBounds
+        bounds = self._spot if self._is_away else self._bounds()
         place = {"left": bounds.Left, "top": bounds.Top, "width": bounds.Width, "height": bounds.Height}
         try:
-            self._place_file.write_text(json.dumps(place | {"large": state == "Maximized"}), encoding="utf-8")
+            self._place_file.write_text(json.dumps(place), encoding="utf-8")
         except OSError:
             log.event("problem", where="browser", text="the place of the window couldn't be saved")
 
@@ -613,16 +647,18 @@ def _paint_title_bar(handle: int) -> None:
     paint_title_bar(handle)
 
 
-def _keep_out_of_the_way(handle: int) -> None:
+def _keep_out_of_the_way(handle: int, on: bool) -> None:
+    """Neither in the taskbar nor under Alt+Tab, and never with the keyboard. Or else like any other window."""
     user = _user32()
-    style = user.GetWindowLongW(handle, GWL_EXSTYLE)
-    user.SetWindowLongW(handle, GWL_EXSTYLE, style | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE)
+    style, apart = user.GetWindowLongW(handle, GWL_EXSTYLE), WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE
+    style = (style | apart) & ~WS_EX_APPWINDOW if on else (style | WS_EX_APPWINDOW) & ~apart
+    user.SetWindowLongW(handle, GWL_EXSTYLE, style)
 
 
 def _user32() -> ctypes.WinDLL:
     user = ctypes.WinDLL("user32")
     user.GetForegroundWindow.restype = wintypes.HWND
-    user.IsIconic.argtypes = [wintypes.HWND]
+    user.IsIconic.argtypes = user.IsWindowVisible.argtypes = [wintypes.HWND]
     user.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
     user.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND, *[ctypes.c_int] * 4, wintypes.UINT]
     user.GetWindowLongW.argtypes = [wintypes.HWND, ctypes.c_int]

@@ -129,13 +129,14 @@ class _Window:
         self._is_behind = False
         # How the window was before it became a panel beside an app: its border, its state, its smallest size and its place
         self._before_dock: tuple[Any, str, Any, Any] | None = None
+        self._shared_with = 0
         self._dock_lock = threading.Lock()
         self._behind_round = Round("behind", BEHIND_EVERY, self._notice_others, lambda: self._sender.is_ready)
         self._sender = PageSender(lambda script: self._window.run_js(script))
         width, height = _fitting_size()
         self._window = webview.create_window(
             TITLE,
-            html=build_page(app.desk.look, app.desk.look_stays),
+            html=build_page(app.desk.look, app.desk.look_stays, has_title_bar=not app.desk.is_full_screen),
             js_api=PageApi(make_post(app, self._sender)),
             width=width,
             height=height,
@@ -185,6 +186,7 @@ class _Window:
             self._app.open_link,
             is_hidden=self._env.hidden,
             beside=self._app.desk.show_beside,
+            apart=self._stop_sharing,
         )
 
     def _post(self, do: Callable[[], None]) -> None:
@@ -239,6 +241,7 @@ class _Window:
                     return False
                 self._window.native.Invoke(Action(self._make_dockable))
                 dock(self._hwnd, area)
+                self._shared_with = window
             except OSError:
                 log.error("split")
                 return False
@@ -274,6 +277,11 @@ class _Window:
         form.WindowState = states.Normal
         form.FormBorderStyle = border
         form.WindowState = states.Maximized
+        self._tell_title_bar()
+
+    def _tell_title_bar(self) -> None:
+        """The page has buttons for the window too, for when Windows draws none. There is never more than one set."""
+        self._sender.push({"type": "title_bar", "on": not _is_full_screen(self._window.native)})
 
     def _make_dockable(self) -> None:
         """Without its border, and free to be narrower than usual."""
@@ -285,6 +293,12 @@ class _Window:
         form.MinimumSize = type(form.MinimumSize)(0, 0)
         _set_state(form, "Normal")
         form.FormBorderStyle = getattr(type(form.FormBorderStyle), "None")
+        self._tell_title_bar()
+
+    def _stop_sharing(self, window: int) -> None:
+        """That window goes out of sight, so Jarvis needn't be a narrow panel beside it any more."""
+        if window == self._shared_with:
+            self._undock()
 
     def _undock(self) -> None:
         if not self._before_dock:
@@ -297,6 +311,7 @@ class _Window:
         form.MinimumSize = smallest
         if state != "Normal":
             _set_state(form, "Maximized")
+        self._tell_title_bar()
         self._sender.push({"type": "split", "on": False})
 
     def _prepare(self) -> None:
@@ -367,7 +382,8 @@ class _Window:
             return
         self._sender.page_gone()
         self._has_page = False
-        self._window.load_html(build_page(self._app.desk.look, self._app.desk.look_stays))
+        has_title_bar = not _is_full_screen(self._window.native)
+        self._window.load_html(build_page(self._app.desk.look, self._app.desk.look_stays, has_title_bar))
         threading.Thread(target=self._wait_for_new_page, name="new-page", daemon=True).start()
 
     def _close_because(self, failure: Exception) -> None:
