@@ -29,6 +29,8 @@ ICONS = [("icon-192", 192, .8, True), ("icon-512", 512, .8, True), ("maskable-51
 WINDOWS_ICON = Path(jarvis.__file__).with_name("ui") / "jarvis.ico"
 WINDOWS_SIZES = (16, 24, 32, 48, 64, 128, 256)
 WINDOWS_SHARE = .92
+# Nobody sees a difference this small between two colours, and the icons of the web app become half as large.
+STEP = 4
 # Up to this size the light in the glass needs help to be seen.
 SMALL = 64
 
@@ -85,7 +87,10 @@ def draw(size: int, share: float, is_filled: bool) -> Image.Image:
     box = tuple(side + orb.width for side in box)
     picture = wide.resize((size, size), Image.Resampling.LANCZOS, box)
     if is_filled:
-        return picture
+        # The first filter takes away the noise of the picture, which is most of what a PNG would have to keep.
+        smooth = picture.filter(ImageFilter.MedianFilter(3)) if size > WINDOWS_SIZES[-1] else picture
+        steps = [min(255, max(0, dark + round((n - dark) / STEP) * STEP)) for dark in DARK for n in range(256)]
+        return smooth.point(steps)
     if size <= SMALL:
         light = ImageEnhance.Brightness(picture).enhance(1.35)
         picture = ImageChops.lighter(light, picture).filter(ImageFilter.UnsharpMask(.6, 80, 0))
